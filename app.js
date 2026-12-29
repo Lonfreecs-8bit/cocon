@@ -4,6 +4,8 @@ import { embed } from './links.js';
 import { connect, newCode, readCode } from './rooms.js';
 import { setupHabits } from './habits.js';
 import { CLIENT_ID, session, signIn, finishSignIn, signOut, sync } from './account.js';
+import { setupGroup, readGroup, avatar } from './groupview.js';
+import { daysOf } from './group.js';
 import { same, shared } from './merge.js';
 import { SOUNDS, context, play, chime } from './sounds.js';
 
@@ -26,7 +28,7 @@ const QUOTES = [
 
 const defaults = () => ({
   name: '', mode: 'focus', tasks: [], days: {}, note: '', clear: true, sounds: {},
-  habits: [], goals: [], music: { url: '', kept: [] }, room: null, synced: null,
+  habits: [], goals: [], music: { url: '', kept: [] }, room: null, synced: null, share: false,
   themes: { home: 'crepuscule', focus: 'crepuscule', ambient: 'collines' },
   cfg: { focus: 25, short: 5, long: 15 },
 });
@@ -79,6 +81,7 @@ function setTimer(timer) {
   syncWakeLock();
   wake();
   shareTimer();
+  group.publish();
 }
 
 function endPhase() {
@@ -480,12 +483,7 @@ function leaveRoom() {
   save(); renderRoom(); render();
 }
 const roomLink = () => `${location.origin}${location.pathname}#salon=${state.room.code}`;
-function face(person) {
-  const node = document.createElement('i');
-  node.textContent = person.name[0].toUpperCase();
-  node.style.background = `hsl(${[...person.name].reduce((s, c) => s + c.charCodeAt(0) * 37, 0) % 360} 55% 38%)`;
-  return node;
-}
+const face = person => avatar(person.name);
 function renderRoom() {
   const inside = !!room;
   $('lobby').hidden = inside;
@@ -559,7 +557,7 @@ async function syncNow() {
       },
     });
     syncState = '';
-    if (result === 'done') syncedAt = Date.now();
+    if (result === 'done') { syncedAt = Date.now(); group.publish(); }
     if (result === 'off') say('Tu es déconnecté. Reconnecte-toi pour synchroniser.');
     if (result === 'later') again = true;
   } catch (e) {
@@ -591,8 +589,39 @@ function renderAccount() {
   $('email').textContent = s.email;
   $('syncState').textContent = syncing ? 'Synchronisation…' : syncState || (syncedAt ? `À jour. Dernière synchro à ${new Date(syncedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : 'Synchro en attente…');
 }
+function openLogin() {
+  $('loginText').textContent = state.invite ? 'On t’attend dans un groupe. Connecte-toi pour le rejoindre.' : 'Connecte-toi une fois, retrouve tout en un clin d’œil.';
+  $('settings').close();
+  $('login').showModal();
+  state.welcomed = true;
+  save();
+}
+$('login').onclose = () => wake();
+$('skipLogin').onclick = () => $('login').close();
+all('[data-login]').forEach(b => { b.onclick = openLogin; });
+const group = setupGroup(state, {
+  save, say, pressed, openLogin,
+  openMember: id => { viewed = id; showTab('stats'); },
+  joinRoom(code) {
+    state.name ||= group.member(state.synced?.id)?.name ?? 'Invité';
+    context();
+    enterRoom({ code, host: false, name: '', at: Date.now() });
+    $('settings').close();
+  },
+});
+$('openGroup').onclick = () => openSettings('group');
+$('backToGroup').onclick = () => showTab('group');
+$('kick').onclick = async () => { if (await group.kick(group.member(viewed))) showTab('group'); };
+$('cheerRow').append(...['👏', '🔥', '💪', '☕'].map(kind => {
+  const b = document.createElement('button');
+  b.className = 'chip';
+  b.textContent = kind;
+  b.setAttribute('aria-label', `Envoyer ${kind}`);
+  b.onclick = () => group.cheer(viewed, kind);
+  return b;
+}));
 $('signIn').onclick = signIn;
-$('signOut').onclick = () => { signOut(); renderAccount(); say('Déconnecté. Tes données restent sur cet appareil.'); };
+$('signOut').onclick = () => { signOut(); renderAccount(); group.load(); say('Déconnecté. Tes données restent sur cet appareil.'); };
 $('syncNow').onclick = syncNow;
 addEventListener('online', () => syncNow());
 setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
@@ -618,6 +647,7 @@ $('applyAll').onclick = () => {
   save(); renderTheme(); say('Thème appliqué aux trois modes');
 };
 
+let viewed = null; // membre du groupe dont on regarde les stats
 const view = { period: '1', measure: 'focus', weeks: '26' };
 const CARDS = [
   ['Série en cours', '#b3261e', '#cf5a12', 'M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-4 2-5 1 2 2 2 2 2 1-3 0-5 2-8z'],
@@ -631,13 +661,22 @@ const shortDate = d => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 's
 const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 
 function renderStats() {
-  const days = daysNow(), today = new Date();
+  const member = viewed && group.member(viewed), today = new Date();
+  if (viewed && !member) viewed = null;
+  const days = member ? daysOf(member, Date.now()) : daysNow();
+  $('statsTitle').textContent = member ? `Stats de ${member.name}` : 'Stats';
+  $('statsIntro').textContent = member ? member.me ? 'Voilà ce que le groupe voit de toi.' : 'Sous chaque chiffre, le tien sur la même période.' : 'Vois comment tu travailles au fil du temps.';
+  $('backToGroup').hidden = !member;
+  $('cheerRow').hidden = !member || member.me;
+  $('kick').hidden = !member || member.me || !group.mine();
+  renderTheirs(member?.extra);
   const length = view.period === 'all' ? span(days, today) : Number(view.period);
-  const now = summary(days, today, length), before = summary(days, addDays(today, -length), length);
+  const own = daysNow(), rival = member && !member.me;
+  const now = summary(days, today, length), before = rival ? summary(own, today, length) : summary(days, addDays(today, -length), length);
   const streak = streaks(days, today);
-  const past = view.period === 'all' ? () => '' : text => `${length === 1 ? 'Hier' : 'Avant'} : ${text}`;
+  const past = rival ? text => `Toi : ${text}` : view.period === 'all' ? () => '' : text => `${length === 1 ? 'Hier' : 'Avant'} : ${text}`;
   const values = [
-    [plural(streak.current, 'jour'), `Record : ${plural(streak.longest, 'jour')}`],
+    [plural(streak.current, 'jour'), rival ? past(plural(streaks(own, today).current, 'jour')) : `Record : ${plural(streak.longest, 'jour')}`],
     [duration(now.focus), past(duration(before.focus))],
     [now.score, past(before.score)],
     [now.tasks, past(before.tasks)],
@@ -653,6 +692,18 @@ function renderStats() {
   pressed('[data-weeks]', 'weeks', view.weeks);
   renderCalendar(days, today);
   renderTrend(trend(days, today, length));
+}
+
+function renderTheirs(extra) {
+  const rows = [...extra?.goals ?? [], ...extra?.habits ?? []].map(x => {
+    const li = document.createElement('li'), name = document.createElement('span'), state = document.createElement('small');
+    name.textContent = `${x.emoji} ${x.name}`;
+    state.textContent = x.reached ? 'Atteint' : x.target ? `${x.done} sur ${x.target} cette semaine${x.today ? ', fait aujourd’hui' : ''}` : x.date ? `Pour le ${shortDate(new Date(`${x.date}T00:00`))}` : 'En cours';
+    li.append(name, state);
+    return li;
+  });
+  $('theirs').hidden = !rows.length;
+  $('theirList').replaceChildren(...rows);
 }
 
 function renderCalendar(days, today) {
@@ -712,6 +763,7 @@ function showTab(tab) {
   if (tab === 'stats') renderStats();
   if (tab === 'themes') renderLibrary();
   if (tab === 'account') renderAccount();
+  if (tab === 'group') group.open();
   if (tab === 'rooms') $('roomMe').value = state.name;
 }
 function openSettings(tab) {
@@ -720,9 +772,9 @@ function openSettings(tab) {
   $('settings').showModal();
   showTab(tab);
 }
-all('[data-tab]').forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
+all('[data-tab]').forEach(b => { b.onclick = () => { viewed = null; showTab(b.dataset.tab); }; });
 $('openSettings').onclick = () => openSettings('themes');
-$('streak').onclick = () => openSettings('stats');
+$('streak').onclick = () => { viewed = null; openSettings('stats'); };
 $('closeSettings').onclick = () => $('settings').close();
 $('settings').onclick = e => { if (e.target === $('settings')) $('settings').close(); };
 $('settings').onclose = () => wake();
@@ -734,6 +786,7 @@ $('fullscreen').onclick = () => document.fullscreenElement ? document.exitFullsc
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { tick(); syncWakeLock(); room?.wake(); renderHabits(); }
   syncNow(); // en partant comme en revenant
+  if (!document.hidden) group.load();
 });
 document.addEventListener('focusout', () => scrollTo(0, 0)); // l'iPad laisse la page décalée après le clavier
 
@@ -754,15 +807,18 @@ render();
 syncWakeLock();
 wake();
 setInterval(tick, 250);
-document.querySelector('[data-tab=account]').hidden = !CLIENT_ID;
+document.querySelector('[data-tab=account]').hidden = document.querySelector('[data-tab=group]').hidden = $('openGroup').hidden = !CLIENT_ID;
 const returned = location.hash;
 finishSignIn(returned).then(s => {
-  if (s) { openSettings('account'); say(`Connecté avec ${s.email}`); }
+  if (s) { openSettings(state.invite ? 'group' : 'account'); say(`Connecté avec ${s.email}`); }
+  else if (CLIENT_ID && !session() && (!state.welcomed || state.invite)) openLogin();
+  else if (state.invite) openSettings('group');
 }, e => {
   console.warn('connexion', e.message);
-  openSettings('account');
+  openLogin();
   say(e.message === 'access_denied' ? 'Connexion annulée' : 'La connexion a échoué. Réessaie.');
-}).then(syncNow);
+}).then(syncNow).then(group.load);
+if (/groupe=/.test(returned)) { state.invite = readGroup(returned); history.replaceState(null, '', location.pathname); save(); }
 if (/[#&]state=/.test(returned)) history.replaceState(null, '', location.pathname); // le jeton ne reste pas dans l'adresse
 const invited = readCode(returned);
 if (invited) {

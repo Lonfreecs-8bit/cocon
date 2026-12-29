@@ -97,3 +97,9 @@ export async function sync(state, defaults, { apply, busy }) {
   }
   return 'later';
 }
+
+export async function rpc(name, body) {
+  const s = await fresh();
+  if (!s) throw new Refused('déconnecté');
+  return call(`/rest/v1/rpc/${name}`, { method: 'POST', token: s.access, body: JSON.stringify(body) });
+}

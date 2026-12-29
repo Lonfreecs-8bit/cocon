@@ -19,6 +19,7 @@ const GOALS = {
   Projets: [['🚀', 'Lancer un projet'], ['💼', 'Trouver un travail'], ['✍️', 'Finir un premier jet'], ['💸', 'Économiser']],
   Équilibre: [['🧘', 'Moins stresser'], ['📱', 'Réduire les écrans'], ['💛', 'Voir plus mes proches'], ['🏡', 'Garder un chez-moi rangé']],
 };
+const EMOJIS = ['🎯', '📖', '🧠', '🎓', '📚', '✍️', '💻', '🏃', '💪', '🧘', '🌙', '💧', '🎨', '🎸', '💛', '🚀', '✨'];
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -30,9 +31,8 @@ const el = (tag, props = {}, ...children) => {
 export function setupHabits(state, save) {
   const goalOf = habit => state.goals.find(g => g.id === habit.goal);
 
-  function check(habit) {
-    const today = key(new Date());
-    if (habit.days[today]) delete habit.days[today]; else habit.days[today] = true;
+  function check(habit, day = key(new Date())) {
+    if (habit.days[day]) delete habit.days[day]; else habit.days[day] = true;
     save(); render();
   }
   function button(habit) {
@@ -48,21 +48,17 @@ export function setupHabits(state, save) {
     const today = new Date(), names = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
     $('habitList').replaceChildren(...state.habits.map(habit => {
       const done = doneThisWeek(habit, today), goal = goalOf(habit);
-      const dots = el('div', { className: 'week' }, ...week(today).map((d, i) => el('i', {
-        textContent: names[i], className: `${habit.days[key(d)] ? 'on' : ''} ${key(d) === key(today) ? 'today' : ''}`,
-      })));
-      const remove = el('button', {
-        className: 'remove', innerHTML: '<svg aria-hidden="true"><use href="#i-x"/></svg>',
-        onclick: () => {
-          if (!confirm(`Supprimer « ${habit.name} » et son historique ?`)) return;
-          state.habits = state.habits.filter(h => h !== habit);
-          save(); render();
-        },
-      });
-      remove.setAttribute('aria-label', `Supprimer ${habit.name}`);
+      const dots = el('div', { className: 'week' }, ...week(today).map((d, i) => { // un jour oublié se coche après coup
+        const day = el('button', { textContent: names[i], disabled: d > today, className: `${habit.days[key(d)] ? 'on' : ''} ${key(d) === key(today) ? 'today' : ''}`, onclick: () => check(habit, key(d)) });
+        day.setAttribute('aria-pressed', !!habit.days[key(d)]);
+        day.setAttribute('aria-label', d.toLocaleDateString('fr-FR', { weekday: 'long' }));
+        return day;
+      }));
+      const edit = el('button', { className: 'remove', innerHTML: '<svg aria-hidden="true"><use href="#i-pencil"/></svg>', onclick: () => open('', habit) });
+      edit.setAttribute('aria-label', `Modifier ${habit.name}`);
       return el('li', { className: done >= habit.target ? 'met' : '' }, button(habit),
         el('div', { className: 'what' }, el('strong', { textContent: `${habit.emoji} ${habit.name}` }),
-          el('small', { textContent: `${done} sur ${habit.target} cette semaine${goal ? ` · ${goal.name}` : ''}` }), dots), remove);
+          el('small', { textContent: `${done} sur ${habit.target} cette semaine${goal ? ` · ${goal.name}` : ''}` }), dots), edit);
     }));
     $('habitEmpty').hidden = state.habits.length > 0;
     $('homeHabits').replaceChildren(...state.habits.map(habit => {
@@ -87,38 +83,86 @@ export function setupHabits(state, save) {
         el('p', { textContent: linked.length ? `${linked.map(h => h.name).join(', ')} : ${done} sur ${target} cette semaine` : 'Aucune habitude reliée pour le moment.' }),
         bar,
         el('footer', {},
+          el('button', { className: 'soft', textContent: 'Modifier', onclick: () => editGoal(goal) }),
           el('button', { className: 'soft', textContent: 'Ajouter une habitude', onclick: () => open(goal.id) }),
-          el('button', { className: 'soft', textContent: goal.done ? 'Reprendre' : 'Objectif atteint', onclick: () => { goal.done = !goal.done; save(); render(); } }),
-          el('button', {
-            className: 'soft', textContent: 'Supprimer',
-            onclick: () => {
-              if (!confirm(`Supprimer l’objectif « ${goal.name} » ? Ses habitudes restent.`)) return;
-              state.goals = state.goals.filter(g => g !== goal);
-              state.habits.forEach(h => { if (h.goal === goal.id) h.goal = ''; });
-              save(); render();
-            },
-          })));
+          el('button', { className: 'soft', textContent: goal.done ? 'Reprendre' : 'Objectif atteint', onclick: () => { goal.done = !goal.done; save(); render(); } })));
     }));
     $('goalEmpty').hidden = state.goals.length > 0;
   }
 
+  // Choix d'icône commun aux objectifs et aux habitudes.
+  function emojis(box, current, pick) {
+    const choices = [...new Set([current, ...EMOJIS])];
+    box.replaceChildren(...choices.map(e => {
+      const b = el('button', { type: 'button', textContent: e, onclick: () => { pick(e); emojis(box, e, pick); } });
+      b.setAttribute('aria-pressed', e === current);
+      return b;
+    }));
+  }
+
+  // On retrouve l'élément par son identifiant : une synchro a pu remplacer l'objet pendant que la fenêtre était ouverte.
+  let editing = null, goalIcon;
+  function editGoal(goal) {
+    editing = goal.id;
+    goalIcon = goal.emoji;
+    emojis($('goalEmojis'), goal.emoji, e => { goalIcon = e; });
+    $('editGoalName').value = goal.name;
+    $('editGoalDate').value = goal.date;
+    $('editGoalDone').checked = goal.done;
+    $('linked').hidden = !state.habits.length;
+    $('linked').replaceChildren($('linked').firstElementChild, ...state.habits.map(h => {
+      const box = el('input', { type: 'checkbox', checked: h.goal === goal.id, value: h.id });
+      return el('label', {}, box, `${h.emoji} ${h.name}`);
+    }));
+    $('goalDialog').showModal();
+  }
+  $('noDate').onclick = () => { $('editGoalDate').value = ''; };
+  $('goalEdit').onsubmit = e => {
+    e.preventDefault();
+    const goal = state.goals.find(g => g.id === editing), name = $('editGoalName').value.trim();
+    if (!name) return $('editGoalName').focus();
+    if (goal) {
+      Object.assign(goal, { name, emoji: goalIcon, date: $('editGoalDate').value, done: $('editGoalDone').checked });
+      $('linked').querySelectorAll('input').forEach(box => {
+        const habit = state.habits.find(h => h.id === box.value);
+        if (habit && box.checked) habit.goal = goal.id; else if (habit?.goal === goal.id) habit.goal = '';
+      });
+      save(); render();
+    }
+    $('goalDialog').close();
+  };
+  $('deleteGoal').onclick = () => {
+    if (!confirm('Supprimer cet objectif ? Ses habitudes restent.')) return;
+    state.goals = state.goals.filter(g => g.id !== editing);
+    state.habits.forEach(h => { if (h.goal === editing) h.goal = ''; });
+    save(); render();
+    $('goalDialog').close();
+  };
+
   let emoji = '✨', target = 5;
+  const setEmoji = e => { emoji = e; emojis($('habitEmojis'), e, setEmoji); };
   const chips = (list, pick) => list.map(([e, name]) => el('button', { type: 'button', className: 'chip', textContent: `${e} ${name}`, onclick: () => pick(e, name) }));
   function category(name) {
     $('categories').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.textContent === name));
-    $('ideas').replaceChildren(...chips(IDEAS[name], (e, n) => { emoji = e; $('habitName').value = n; }));
+    $('ideas').replaceChildren(...chips(IDEAS[name], (e, n) => { setEmoji(e); $('habitName').value = n; }));
   }
   function setTarget(n) {
     target = n;
     $('targets').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', i + 1 === n));
   }
-  function open(goal = '') {
-    emoji = '✨';
-    $('habitName').value = '';
+  function open(goal = '', habit = null) {
+    editing = habit?.id ?? null;
+    if (habit) goal = habit.goal;
+    setEmoji(habit?.emoji ?? '✨');
+    $('habitTitle').textContent = habit ? 'Modifier l’habitude' : 'Qu’est-ce que tu veux garder comme rythme ?';
+    $('saveHabit').textContent = habit ? 'Enregistrer' : 'Ajouter l’habitude';
+    $('categories').hidden = $('ideas').hidden = !!habit;
+    $('deleteHabit').hidden = !habit;
+    $('habitName').value = habit?.name ?? '';
     $('habitGoal').replaceChildren(new Option('Aucun', ''), ...state.goals.filter(g => !g.done || g.id === goal).map(g => new Option(g.name, g.id)));
     $('habitGoal').value = goal;
     category(Object.keys(IDEAS)[0]);
-    setTarget(5);
+    setTarget(habit?.target ?? 5);
     $('habitDialog').showModal();
   }
 
@@ -128,12 +172,22 @@ export function setupHabits(state, save) {
     e.preventDefault();
     const name = $('habitName').value.trim();
     if (!name) return $('habitName').focus();
-    state.habits.push({ id: crypto.randomUUID(), name, emoji, target, goal: $('habitGoal').value, days: {} });
+    const values = { name, emoji, target, goal: $('habitGoal').value };
+    if (!editing) state.habits.push({ id: crypto.randomUUID(), ...values, days: {} });
+    else Object.assign(state.habits.find(h => h.id === editing) ?? {}, values);
     save(); render();
     $('habitDialog').close();
   };
-  $('closeHabit').onclick = () => $('habitDialog').close();
-  $('habitDialog').onclick = e => { if (e.target === $('habitDialog')) $('habitDialog').close(); };
+  $('deleteHabit').onclick = () => {
+    if (!confirm('Supprimer cette habitude et son historique ?')) return;
+    state.habits = state.habits.filter(h => h.id !== editing);
+    save(); render();
+    $('habitDialog').close();
+  };
+  document.querySelectorAll('.modal').forEach(modal => {
+    modal.querySelector('[data-close]').onclick = () => modal.close();
+    modal.onclick = e => { if (e.target === modal) modal.close(); };
+  });
   document.querySelectorAll('[data-add-habit]').forEach(b => { b.onclick = () => open(); });
 
   let goalEmoji = '🎯';

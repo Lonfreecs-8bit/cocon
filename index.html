@@ -86,6 +86,7 @@
     </div>
     <button id="roomPill" hidden><span id="faces"></span><span id="roomLabel"></span></button>
     <div>
+      <button id="openGroup" class="dash" aria-label="Groupe" title="Groupe"><svg aria-hidden="true"><use href="#i-users"/></svg><b id="focusing"></b></button>
       <button id="streak" class="dash" title="Statistiques"></button>
       <div id="modes" role="group" aria-label="Mode">
         <button data-mode="ambient" aria-label="Ambiance"><svg aria-hidden="true"><use href="#i-cloud"/></svg></button>
@@ -141,7 +142,8 @@
     <button data-tab="durations"><svg aria-hidden="true"><use href="#i-timer"/></svg>Minuteur</button>
     <button data-tab="goals"><svg aria-hidden="true"><use href="#i-flag"/></svg>Objectifs</button>
     <button data-tab="stats"><svg aria-hidden="true"><use href="#i-chart-column"/></svg>Stats</button>
-    <button data-tab="rooms"><svg aria-hidden="true"><use href="#i-users"/></svg>Salons</button>
+    <button data-tab="group"><svg aria-hidden="true"><use href="#i-users"/></svg>Groupe</button>
+    <button data-tab="rooms"><svg aria-hidden="true"><use href="#i-timer"/></svg>Salons</button>
     <button data-tab="account"><svg aria-hidden="true"><use href="#i-cloud"/></svg>Compte</button>
   </div>
   <div id="panes">
@@ -181,12 +183,51 @@
     <section id="account">
       <h2>Ton compte</h2><p>Retrouve tout sur chaque appareil : stats, tâches, notes, habitudes, objectifs et réglages.</p>
       <div id="signedOut" class="group">
-        <button id="signIn"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59A14.5 14.5 0 0 1 9.77 24c0-1.6.27-3.14.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Se connecter avec Google</button>
+        <button class="primary" data-login>Se connecter</button>
         <p>Tes données actuelles sont gardées et ajoutées à ton compte. Elles sont enregistrées en ligne, et ton compte est le seul à y avoir accès depuis l’app. Cocon ne reçoit de Google que ton adresse e-mail.</p>
       </div>
       <div id="signedIn" class="group" hidden>
         <h3 id="email"></h3><p id="syncState" role="status"></p>
         <div class="line"><button id="syncNow" class="primary">Synchroniser maintenant</button><button id="signOut" class="soft">Se déconnecter</button></div>
+      </div>
+    </section>
+    <section id="group">
+      <div id="groupGate">
+        <h2>Ton groupe</h2><p>Révisez chacun chez vous, avancez ensemble.</p>
+        <div class="group"><p>Connecte-toi pour créer un groupe ou en rejoindre un avec un code.</p><button id="groupLogin" class="primary">Se connecter</button></div>
+      </div>
+      <p id="groupWait" hidden>Chargement du groupe…</p>
+      <p id="groupError" role="status" hidden>Le groupe n’est pas à jour : pas de connexion au serveur.</p>
+      <div id="groupOut" hidden>
+        <h2>Ton groupe</h2><p>Révisez chacun chez vous, avancez ensemble.</p>
+        <div class="group"><label>Ton prénom <input id="groupMe" maxlength="40" autocomplete="off" placeholder="Visible par le groupe"></label></div>
+        <form id="groupJoin" class="group line"><strong>Rejoindre avec un code</strong><input id="joinCode" aria-label="Code du groupe" placeholder="ABC-123" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="primary">Rejoindre</button></form>
+        <form id="groupCreate" class="group line"><strong>Créer un groupe</strong><input id="newGroup" aria-label="Nom du groupe" placeholder="Nom du groupe" maxlength="40" autocomplete="off"><button class="primary">Créer</button></form>
+        <p>Le groupe voit ton temps de focus, tes pauses, tes minuteurs, ton nombre de tâches, ta série et ton score. Tes notes et le texte de tes tâches restent privés.</p>
+      </div>
+      <div id="groupIn" hidden>
+        <div class="titleRow"><h2 id="groupName"></h2><div><span id="groupCode" title="Code du groupe"></span><button id="invite" class="primary">Inviter</button></div></div>
+        <div id="team">
+          <span>Ensemble cette semaine</span><strong id="together" class="digits"></strong><span id="togetherGoal"></span>
+          <div class="bar"><i id="togetherBar"></i></div>
+          <span id="liveNow"></span>
+        </div>
+        <div id="groupPeriods" class="segmented" role="group" aria-label="Période">
+          <button data-period="1">Aujourd’hui</button><button data-period="week">Semaine</button><button data-period="30">30 jours</button><button data-period="all">Tout</button>
+        </div>
+        <div id="groupMetrics" class="segmented" role="group" aria-label="Classer par">
+          <button data-metric="focus">Temps</button><button data-metric="score">Score</button><button data-metric="timers">Minuteurs</button><button data-metric="tasks">Tâches</button><button data-metric="streak">Série</button>
+        </div>
+        <p id="gap" role="status"></p>
+        <ol id="ranking"></ol>
+        <p id="champion"></p>
+        <div id="cheersBox" class="group"><h3>Encouragements</h3><ul id="cheers"></ul></div>
+        <div class="group"><label>Montrer aussi ma tâche, mes objectifs et mes habitudes <input id="share" type="checkbox" class="switch"></label>
+          <p>Le groupe voit toujours tes temps et tes nombres. Tes notes ne sont jamais partagées.</p></div>
+        <div id="groupAdmin" class="group"><h3>Gérer le groupe</h3>
+          <form id="groupEdit" class="line"><input id="editName" aria-label="Nom du groupe" maxlength="40" autocomplete="off"><label>Objectif <input id="editGoal" type="number" inputmode="numeric" min="1" max="2000"> h par semaine</label><button class="soft">Enregistrer</button></form>
+          <button id="renewCode" class="soft">Changer le code</button></div>
+        <button id="leaveGroup" class="soft">Quitter le groupe</button>
       </div>
     </section>
     <section id="rooms">
@@ -206,7 +247,9 @@
       </div>
     </section>
     <section id="stats">
-      <h2>Stats</h2><p>Vois comment tu travailles au fil du temps.</p>
+      <button id="backToGroup" class="soft" hidden>Retour au groupe</button>
+      <h2 id="statsTitle">Stats</h2><p id="statsIntro">Vois comment tu travailles au fil du temps.</p>
+      <div id="cheerRow" class="chips" role="group" aria-label="Encourager" hidden></div>
   <div id="periods" class="segmented" role="group" aria-label="Période">
     <button data-period="1">Jour</button>
     <button data-period="7">Semaine</button>
@@ -237,20 +280,50 @@
     <div id="trend"></div>
     <p id="trendInfo"></p>
   </section>
+  <section id="theirs" hidden><h3>Objectifs et habitudes</h3><ul id="theirList"></ul></section>
+  <button id="kick" class="soft" hidden>Retirer du groupe</button>
     </section>
   </div>
 </dialog>
+<dialog id="login" aria-labelledby="loginTitle">
+  <div class="bg show" data-theme="crepuscule"></div>
+  <div id="loginLogo" aria-hidden="true">cocon</div>
+  <div id="loginCard">
+    <h2 id="loginTitle">Ton cocon te suit partout</h2>
+    <p id="loginText"></p>
+    <button id="signIn"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59A14.5 14.5 0 0 1 9.77 24c0-1.6.27-3.14.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Continuer avec Google</button>
+    <ul>
+      <li><svg aria-hidden="true"><use href="#i-cloud"/></svg>Tes stats, notes et réglages sur ton PC et ton iPad</li>
+      <li><svg aria-hidden="true"><use href="#i-users"/></svg>Un groupe pour réviser avec tes amis</li>
+      <li><svg aria-hidden="true"><use href="#i-flag"/></svg>Rien de perdu : ce que tu as déjà est gardé</li>
+    </ul>
+    <button id="skipLogin">Continuer sans compte</button>
+  </div>
+  <small>Cocon ne reçoit de Google que ton adresse e-mail.</small>
+</dialog>
+<dialog id="goalDialog" class="modal" aria-labelledby="goalTitle">
+  <button data-close aria-label="Fermer"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+  <h2 id="goalTitle">Modifier l’objectif</h2>
+  <form id="goalEdit">
+    <div id="goalEmojis" class="emojis" role="group" aria-label="Icône"></div>
+    <input id="editGoalName" aria-label="Objectif" maxlength="80" autocomplete="off">
+    <div class="row"><label for="editGoalDate">Pour le</label><span><input id="editGoalDate" type="date"><button type="button" id="noDate" class="soft">Sans date</button></span></div>
+    <label class="row">Objectif atteint <input id="editGoalDone" type="checkbox" class="switch"></label>
+    <fieldset id="linked"><legend>Habitudes reliées</legend></fieldset>
+    <div class="row"><button type="button" id="deleteGoal" class="soft">Supprimer</button><button class="primary">Enregistrer</button></div>
+  </form>
+</dialog>
 <dialog id="habitDialog" class="modal" aria-labelledby="habitTitle">
-  <button id="closeHabit" aria-label="Fermer"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
-  <span aria-hidden="true">✨</span>
-  <h2 id="habitTitle">Qu’est-ce que tu veux garder comme rythme ?</h2><p>Choisis une idée ou écris la tienne.</p>
+  <button id="closeHabit" data-close aria-label="Fermer"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+  <div id="habitEmojis" class="emojis" role="group" aria-label="Icône"></div>
+  <h2 id="habitTitle"></h2>
   <div id="categories" class="chips" role="group" aria-label="Catégories"></div>
   <div id="ideas" class="chips"></div>
   <form id="habitForm">
     <input id="habitName" aria-label="Nom de l’habitude" placeholder="Nom de l’habitude" maxlength="60" autocomplete="off">
     <div class="row"><span>Fois par semaine</span><div id="targets" role="group" aria-label="Fois par semaine"></div></div>
     <label class="row">Objectif relié <select id="habitGoal"></select></label>
-    <button class="primary">Ajouter l’habitude</button>
+    <div class="row"><button type="button" id="deleteHabit" class="soft">Supprimer</button><button id="saveHabit" class="primary"></button></div>
   </form>
 </dialog>
 <script type="module" src="app.js"></script>
