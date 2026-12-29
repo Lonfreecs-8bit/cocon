@@ -40,8 +40,8 @@ function mergeDays(base = {}, mine, theirs) {
   return out;
 }
 
-// Le minuteur, le salon et l'écran affiché restent propres à chaque appareil.
-export const SHARED = ['name', 'tasks', 'days', 'note', 'sounds', 'habits', 'goals', 'music', 'themes', 'cfg', 'share'];
+// Le minuteur, le salon, les fonds animés ou personnels et l'écran affiché restent propres à chaque appareil.
+export const SHARED = ['name', 'tasks', 'days', 'note', 'sounds', 'habits', 'goals', 'music', 'themes', 'cfg', 'share', 'prefs', 'quotes'];
 export const shared = state => structuredClone(Object.fromEntries(SHARED.map(k => [k, state[k]])));
 
 export function mergeState(base, mine, theirs) {

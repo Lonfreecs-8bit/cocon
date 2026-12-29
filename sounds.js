@@ -116,17 +116,58 @@ export function play(mix) {
   }
 }
 
-export function chime() {
+// Sonneries de fin : [note en Hz, départ, durée, volume, forme d'onde]. « clap » = applaudissements.
+const run = (notes, gap, length, level = .25, wave = 'sine') => notes.map((hz, i) => [hz, i * gap, length, level, wave]);
+const bell = (hz, at, level = .22) => [[hz, at, 1.8, level], [hz * 2.76, at, .7, level * .35], [hz * 5.4, at, .3, level * .15]];
+const keys = (hz, at, length = 1.6) => [[hz, at, length, .2, 'triangle'], [hz * 2, at, length * .6, .07], [hz * 3, at, length * .3, .03]];
+export const ALERTS = {
+  chime: ['🔔', 'Carillon', run([523, 659, 784, 1047], .35, 1.2)],
+  sparkle: ['✨', 'Étincelles', run([1568, 2093, 2637, 3136, 2637, 4186], .09, .7, .12)],
+  train: ['🚈', 'Arrivée du train', [...run([784, 659, 523], .42, 1.1, .2, 'triangle'), ...run([659, 784], .42, 1.3, .2, 'triangle').map(n => [n[0], n[1] + 1.35, ...n.slice(2)])]],
+  jingle: ['🚉', 'Jingle de gare', run([587, 740, 880, 740, 988, 880, 1175], .19, .6, .18, 'triangle')],
+  show: ['🎲', 'Jeu télé', [...run([523, 523, 523, 698], .14, .16, .1, 'square'), ...[698, 880, 1047].map(hz => [hz, .62, .7, .07, 'square'])]],
+  airport: ['🛫', 'Aéroport', [...bell(554, 0), ...bell(440, .55), ...bell(659, 1.1)]],
+  soft: ['☁️', 'Douceur', [[392, 0, 2.4, .2], [494, .3, 2.2, .16], [587, .6, 2.4, .14]]],
+  bell: ['🛎️', 'Clochette', [...bell(880, 0), ...bell(1175, .5)]],
+  piano: ['🎹', 'Piano', [...keys(262, 0, 2.4), ...keys(330, .22), ...keys(392, .44), ...keys(494, .66), ...keys(587, .88, 2.4)]],
+  success: ['🏆', 'Réussite', [...run([392, 523, 659], .13, .25, .16, 'triangle'), ...[523, 659, 784].map(hz => [hz, .42, 1.3, .13, 'triangle'])]],
+  level: ['👾', 'Niveau gagné', run([330, 392, 523, 659, 784, 1047], .07, .13, .08, 'square')],
+  applause: ['👏', 'Applaudissements', 'clap'],
+  none: ['🔕', 'Aucune', []],
+};
+function clap(out, at) {
+  const length = 2.6, n = ctx.sampleRate * length, buffer = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buffer.getChannelData(ch);
+    for (let k = 0; k < 260; k++) { // 260 mains, plus nombreuses au début
+      const from = Math.floor(Math.random() ** 1.5 * (n - 1800)), level = .15 + Math.random() * .35;
+      for (let i = 0; i < 1800; i++) data[from + i] += (Math.random() * 2 - 1) * level * Math.exp(-i / 260);
+    }
+  }
+  const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+  source.buffer = buffer;
+  filter.type = 'bandpass'; filter.frequency.value = 1500; filter.Q.value = .6;
+  gain.gain.setValueAtTime(.55, at + 1.2);
+  gain.gain.linearRampToValueAtTime(0, at + length);
+  source.connect(filter).connect(gain).connect(out);
+  source.start(at);
+}
+export function chime(id = 'chime', volume = .7) {
   if (!ctx) return;
   ctx.resume();
-  [523, 659, 784, 1047].forEach((freq, i) => {
-    const at = ctx.currentTime + i * 0.35;
-    const osc = ctx.createOscillator(), gain = ctx.createGain();
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.25, at);
-    gain.gain.exponentialRampToValueAtTime(0.001, at + 1.2);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(at);
-    osc.stop(at + 1.2);
-  });
+  const out = ctx.createGain(), at = ctx.currentTime + .02, notes = (ALERTS[id] ?? ALERTS.chime)[2];
+  out.gain.value = volume * 1.4;
+  out.connect(ctx.destination);
+  if (notes === 'clap') return clap(out, at);
+  for (const [hz, delay, length, level, wave = 'sine'] of notes) {
+    const osc = ctx.createOscillator(), gain = ctx.createGain(), from = at + delay;
+    osc.type = wave;
+    osc.frequency.value = hz;
+    gain.gain.setValueAtTime(0, from);
+    gain.gain.linearRampToValueAtTime(level, from + .01); // attaque douce : pas de clic
+    gain.gain.exponentialRampToValueAtTime(.0005, from + length);
+    osc.connect(gain).connect(out);
+    osc.start(from);
+    osc.stop(from + length);
+  }
 }

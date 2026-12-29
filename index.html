@@ -38,6 +38,14 @@
   <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" /></symbol>
   <symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></symbol>
+  <symbol id="i-quote" viewBox="0 0 24 24"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" /> <path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" /></symbol>
+  <symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" /></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="m18 14 4 4-4 4" /> <path d="m18 2 4 4-4 4" /> <path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22" /> <path d="M2 6h1.972a4 4 0 0 1 3.6 2.2" /> <path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45" /></symbol>
+  <symbol id="i-skip-back" viewBox="0 0 24 24"><path d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z" /> <path d="M3 20V4" /></symbol>
+  <symbol id="i-skip-forward" viewBox="0 0 24 24"><path d="M21 4v16" /> <path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z" /></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" /></symbol>
+  <symbol id="i-image-plus" viewBox="0 0 24 24"><path d="M16 5h6" /> <path d="M19 2v6" /> <path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /> <circle cx="9" cy="9" r="2" /></symbol>
 </svg>
 <div class="bg"></div>
 <div class="bg"></div>
@@ -58,13 +66,14 @@
     <section id="timer">
       <div id="goal" class="chrome"></div>
       <div id="phases" class="chrome" role="group" aria-label="Phase">
-        <button data-phase="focus">Focus</button>
+        <div><button data-phase="focus">Focus</button><p id="rounds" role="img"><i></i><i></i><i></i><i></i></p></div>
         <button data-phase="short">Pause courte</button>
         <button data-phase="long">Pause longue</button>
-        <p id="rounds" role="img"><i></i><i></i><i></i><i></i></p>
       </div>
       <p id="phaseName"></p>
+      <div id="dial" aria-hidden="true"></div>
       <p id="time" class="digits" role="timer"></p>
+      <div id="meter" class="meter" aria-hidden="true" hidden><i></i></div>
       <div id="controls" class="chrome">
         <button id="toggle" class="glass"><span><svg aria-hidden="true"><use href="#i-play"/></svg></span><span><svg aria-hidden="true"><use href="#i-pause"/></svg></span></button>
         <button id="reset" class="glass" aria-label="Recommencer" title="Recommencer"><svg aria-hidden="true"><use href="#i-refresh-cw"/></svg></button>
@@ -79,14 +88,14 @@
 
   <nav id="bar">
     <div>
-      <button class="dash" data-pop="tasks" aria-label="Tâches" title="Tâches" aria-expanded="false"><svg aria-hidden="true"><use href="#i-list-checks"/></svg></button>
+      <button class="dash" data-pop="tasks" aria-label="Tâches" title="Tâches" aria-expanded="false"><svg aria-hidden="true"><use href="#i-list-checks"/></svg><b id="left" class="count"></b></button>
       <button class="dash" data-pop="habits" aria-label="Habitudes" title="Habitudes" aria-expanded="false"><svg aria-hidden="true"><use href="#i-circle-check-big"/></svg></button>
       <button class="dash" data-pop="sounds" aria-label="Sons" title="Sons" aria-expanded="false"><svg aria-hidden="true"><use href="#i-music"/></svg></button>
       <button class="dash" data-pop="notes" aria-label="Notes" title="Notes" aria-expanded="false"><svg aria-hidden="true"><use href="#i-pencil"/></svg></button>
     </div>
     <button id="roomPill" hidden><span id="faces"></span><span id="roomLabel"></span></button>
     <div>
-      <button id="openGroup" class="dash" aria-label="Groupe" title="Groupe"><svg aria-hidden="true"><use href="#i-users"/></svg><b id="focusing"></b></button>
+      <button id="openGroup" class="dash" aria-label="Groupe" title="Groupe"><svg aria-hidden="true"><use href="#i-users"/></svg><b id="focusing" class="count"></b></button>
       <button id="streak" class="dash" title="Statistiques"></button>
       <div id="modes" role="group" aria-label="Mode">
         <button data-mode="ambient" aria-label="Ambiance"><svg aria-hidden="true"><use href="#i-cloud"/></svg></button>
@@ -100,7 +109,8 @@
   </nav>
 
   <section id="tasks" class="pop" aria-label="Tâches" inert>
-    <header><span class="badge"><svg aria-hidden="true"><use href="#i-list-checks"/></svg></span><h2>Tâches</h2></header>
+    <header><span class="badge"><svg aria-hidden="true"><use href="#i-list-checks"/></svg></span><h2>Tâches</h2><button id="clearTasks" class="small" aria-label="Effacer toutes les tâches" title="Effacer toutes les tâches"><svg aria-hidden="true"><use href="#i-trash-2"/></svg></button></header>
+    <div id="taskProgress"><div class="bar"><i></i></div><p role="status"></p></div>
     <ul id="list"></ul>
     <form id="add"><button aria-label="Ajouter"><svg aria-hidden="true"><use href="#i-plus"/></svg></button><input id="newTask" aria-label="Ajouter une tâche" placeholder="Ajouter une tâche" maxlength="200" autocomplete="off" enterkeyhint="done"></form>
   </section>
@@ -118,10 +128,10 @@
       <button id="clearSounds" class="small" aria-label="Tout enlever" title="Tout enlever"><svg aria-hidden="true"><use href="#i-refresh-cw"/></svg></button></header>
     <div id="tiles"></div>
     <div id="music">
-      <form id="musicForm"><input id="musicLink" type="url" inputmode="url" aria-label="Lien de playlist ou de vidéo" placeholder="Colle un lien de playlist ou de vidéo" autocomplete="off"><button class="primary">Charger</button><button id="keepMusic" type="button" class="soft">Garder</button></form>
-      <p>Spotify, YouTube, Apple Music, Deezer ou SoundCloud. Il faut internet. Pour les titres en entier, connecte-toi au service dans ce navigateur.</p>
-      <div id="kept" class="chips"></div>
-      <div id="player"></div>
+      <form id="musicForm"><input id="musicLink" type="url" inputmode="url" aria-label="Lien de playlist ou de vidéo" placeholder="Colle un lien YouTube, Spotify, Deezer…" autocomplete="off"><button class="primary">Lancer</button></form>
+      <p id="keptEmpty">Un lien collé se lance tout seul. Touche l’étoile du lecteur pour le garder ici.</p>
+      <div id="kept"></div>
+      <p>Il faut internet. Pour les titres en entier, connecte-toi au service dans ce navigateur.</p>
     </div>
   </section>
 
@@ -129,6 +139,14 @@
     <header><span class="badge"><svg aria-hidden="true"><use href="#i-pencil"/></svg></span><h2>Notes <small id="count"></small></h2>
       <button id="clearNotes" class="small" aria-label="Effacer les notes" title="Effacer les notes"><svg aria-hidden="true"><use href="#i-trash-2"/></svg></button></header>
     <textarea id="note" aria-label="Notes" placeholder="Vide-toi la tête ici, puis reviens à ton focus."></textarea>
+  </section>
+
+  <section id="mini" aria-label="Lecteur de musique" hidden>
+    <div id="frame"></div>
+    <div class="row"><span><strong id="miniTitle"></strong><small id="miniArtist"></small></span>
+      <button id="miniKeep" class="small"><svg aria-hidden="true"><use href="#i-star"/></svg></button><button id="miniClose" class="small" aria-label="Fermer le lecteur" title="Fermer le lecteur"><svg aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div id="miniPlayer"><input id="miniSeek" type="range" min="0" max="1" value="0" aria-label="Avancer dans le titre">
+      <button id="miniPrev" aria-label="Précédent"><svg aria-hidden="true"><use href="#i-skip-back"/></svg></button><button id="miniPlay"><span><svg aria-hidden="true"><use href="#i-play"/></svg></span><span><svg aria-hidden="true"><use href="#i-pause"/></svg></span></button><button id="miniNext" aria-label="Suivant"><svg aria-hidden="true"><use href="#i-skip-forward"/></svg></button></div>
   </section>
 </div>
 
@@ -140,8 +158,12 @@
     <button id="closeSettings" aria-label="Fermer"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
     <button data-tab="themes"><svg aria-hidden="true"><use href="#i-palette"/></svg>Thèmes</button>
     <button data-tab="durations"><svg aria-hidden="true"><use href="#i-timer"/></svg>Minuteur</button>
+    <button data-tab="horloge"><svg aria-hidden="true"><use href="#i-clock"/></svg>Horloge</button>
+    <button data-tab="taches"><svg aria-hidden="true"><use href="#i-list-checks"/></svg>Tâches</button>
     <button data-tab="goals"><svg aria-hidden="true"><use href="#i-flag"/></svg>Objectifs</button>
     <button data-tab="stats"><svg aria-hidden="true"><use href="#i-chart-column"/></svg>Stats</button>
+    <button data-tab="citations"><svg aria-hidden="true"><use href="#i-quote"/></svg>Citations</button>
+    <button data-tab="extras"><svg aria-hidden="true"><use href="#i-sliders-horizontal"/></svg>Extras</button>
     <button data-tab="group"><svg aria-hidden="true"><use href="#i-users"/></svg>Groupe</button>
     <button data-tab="rooms"><svg aria-hidden="true"><use href="#i-timer"/></svg>Salons</button>
     <button data-tab="account"><svg aria-hidden="true"><use href="#i-cloud"/></svg>Compte</button>
@@ -153,19 +175,71 @@
         <button data-target="home">Accueil</button><button data-target="focus">Focus</button><button data-target="ambient">Ambiance</button>
       </div>
       <div id="preview"><span class="digits"></span><small></small><button id="applyAll">Appliquer partout</button></div>
+      <div class="line"><button id="ownImage" class="primary"><svg aria-hidden="true"><use href="#i-image-plus"/></svg>Ajouter mon image</button><button id="shuffle" class="soft"><svg aria-hidden="true"><use href="#i-shuffle"/></svg>Au hasard</button><input id="ownFile" type="file" accept="image/*" hidden></div>
+      <div id="themeCats" class="chips" role="group" aria-label="Catégories"></div>
       <div id="library"></div>
+      <div class="group"><label><span>Thème au hasard à l’ouverture<small>Seulement sur cet appareil</small></span><select id="random"></select></label>
+        <label><span>Couper les fonds animés<small>Ils restent fixes, pour la batterie ou le calme.</small></span><input data-pref="still" type="checkbox" class="switch"></label></div>
+      <p>Les fonds animés et tes images restent sur cet appareil, hors synchro. <a href="LICENSES.txt" target="_blank" rel="noopener">Crédits des photos et dessins</a></p>
     </section>
     <section id="durations">
       <h2>Minuteur</h2><p>Règle ton rythme de travail.</p>
-      <div class="group">
+      <div class="group"><h3>Mode</h3>
+        <div id="chronos" class="chips" role="group" aria-label="Mode du minuteur"></div>
+        <div data-chrono="pomodoro">
         <label>Focus <span><input id="focus" type="number" inputmode="numeric" min="1" max="180"> min</span></label>
         <label>Pause courte <span><input id="short" type="number" inputmode="numeric" min="1" max="180"> min</span></label>
         <label>Pause longue <span><input id="long" type="number" inputmode="numeric" min="1" max="180"> min</span></label>
+        </div>
+        <div data-chrono="countdown"><label>Durée <span><input data-pref="countdown" type="number" inputmode="numeric" min="1" max="180"> min</span></label><p>Un seul minuteur, sans pause.</p></div>
+        <div data-chrono="stopwatch"><p>Le temps monte, jusqu’à 3 heures. Mets en pause quand tu veux, ton focus compte dans les stats.</p></div>
+        <div data-chrono="animedoro"><label>Focus <span><input data-pref="anime" type="number" inputmode="numeric" min="1" max="180"> min</span></label><label>Épisode <span><input data-pref="episode" type="number" inputmode="numeric" min="1" max="180"> min</span></label><p>Tu travailles, puis tu regardes un épisode.</p></div>
+        <div data-chrono="deep"><p>52 minutes de focus, 17 minutes de pause.</p></div>
+        <label><span>Suivre la durée des tâches<small>Le focus dure le temps estimé de ta tâche en cours.</small></span><input data-pref="eta" type="checkbox" class="switch"></label>
       </div>
-      <div class="group">
-        <label>Mode épuré pendant le focus <input id="clear" type="checkbox" class="switch"></label>
-        <p>Tout s’efface sauf le temps quand tu ne touches à rien.</p>
+      <div class="group"><h3>Style</h3><div id="styles" class="options"></div>
+        <div id="flipBox"><h3>Couleur des clapets</h3><div id="flips" class="options tiny"></div></div>
+        <label><span>Montrer la barre de progression</span><input data-pref="bar" type="checkbox" class="switch"></label>
       </div>
+      <div class="group"><h3>Quand un minuteur se termine</h3>
+        <label><span>Lancer la suite tout seul<small>Passe au focus ou à la pause suivante. Un compte à rebours repart.</small></span><input data-pref="auto" type="checkbox" class="switch"></label>
+        <label><span>Thème Ambiance pendant les pauses</span><input data-pref="breakAmbient" type="checkbox" class="switch"></label>
+        <label><span>Fêter la fin d’un focus<small>Des confettis et ton total du jour.</small></span><input data-pref="celebrate" type="checkbox" class="switch"></label>
+        <label>Sonnerie <select id="alert" data-pref="alert"></select></label>
+        <label>Volume <input data-pref="volume" type="range" min="0.05" max="1" step="0.05" aria-label="Volume de la sonnerie"></label>
+      </div>
+      <div class="group"><h3>Tableau de bord</h3>
+        <label><span>Montrer la série de jours</span><input data-pref="streak" type="checkbox" class="switch"></label>
+        <label><span>Montrer la tâche dans la fenêtre flottante</span><input data-pref="pipTask" type="checkbox" class="switch"></label>
+        <label><span>Mode épuré pendant le focus<small>Tout s’efface sauf le temps quand tu ne touches à rien.</small></span><input id="clear" type="checkbox" class="switch"></label>
+      </div>
+      <div class="group"><h3>Compteur de sessions</h3><p>Sous Focus, quatre étapes avant la grande pause.</p><div id="tallies" class="options tiny"></div></div>
+    </section>
+    <section id="horloge">
+      <h2>Horloge</h2><p>L’heure, l’accueil et la police.</p>
+      <div class="group"><h3>Affichage</h3>
+        <label><span>Heure sur 24 h</span><input data-pref="h24" type="checkbox" class="switch"></label><label><span>Montrer les secondes</span><input data-pref="seconds" type="checkbox" class="switch"></label><label><span>Horloge à clapets<small>La couleur se choisit dans Minuteur, Style.</small></span><input data-pref="flipClock" type="checkbox" class="switch"></label>
+        <h3>Taille de l’horloge et du minuteur</h3><div id="sizes" class="options"></div></div>
+      <div class="group"><h3>Accueil</h3><label><span>Montrer le message d’accueil</span><input data-pref="greeting" type="checkbox" class="switch"></label><label><span>Messages variés<small>Un autre message le matin, l’après-midi et le soir.</small></span><input data-pref="dynamic" type="checkbox" class="switch"></label></div>
+      <div class="group"><h3>Police de l’horloge et du minuteur</h3><div id="fonts" class="options"></div></div>
+    </section>
+    <section id="taches">
+      <h2>Tâches</h2><p>Ta liste et le temps qu’elle prend.</p>
+      <div class="group"><label><span>Montrer la tâche en cours<small>Au-dessus du minuteur.</small></span><input data-pref="showTask" type="checkbox" class="switch"></label><label><span>Épingler la liste<small>Elle reste ouverte en mode Focus.</small></span><input data-pref="pin" type="checkbox" class="switch"></label><label><span>Montrer l’avancement<small>Le nombre de tâches faites et l’heure de fin prévue.</small></span><input data-pref="progress" type="checkbox" class="switch"></label><label><span>Montrer le nombre de tâches sur le bouton</span><input data-pref="count" type="checkbox" class="switch"></label></div>
+      <div class="group"><h3>Pauses entre les tâches</h3><p>Avec « Suivre la durée des tâches », dans Minuteur.</p><label><span>Faire une pause entre les tâches</span><input data-pref="taskBreaks" type="checkbox" class="switch"></label>
+        <label>Durée <select data-pref="taskBreak" data-number><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option></select></label><label><span>Lancer cette pause toute seule</span><input data-pref="autoBreak" type="checkbox" class="switch"></label></div>
+    </section>
+    <section id="citations">
+      <h2>Citations</h2><p>La phrase en haut à droite. Touche-la pour en changer.</p>
+      <form id="quoteForm" class="group line"><strong>Ajouter une citation</strong><input id="newQuote" aria-label="Ta citation" placeholder="Écris ta phrase" maxlength="160" autocomplete="off"><button class="primary">Ajouter</button></form>
+      <div class="group"><label><span>Montrer les citations</span><input data-pref="showQuote" type="checkbox" class="switch"></label><label><span>Seulement les miennes<small>Dès que tu en as ajouté une.</small></span><input data-pref="ownQuotes" type="checkbox" class="switch"></label></div>
+      <ul id="quotes"></ul>
+    </section>
+    <section id="extras">
+      <h2>Extras</h2><p>Les petits réglages.</p>
+      <div class="group"><label>Ton prénom <input id="myName" maxlength="40" autocomplete="off" placeholder="Affiché à l’accueil"></label>
+        <label><span>Garder l’écran allumé<small>Même quand le minuteur est arrêté.</small></span><input data-pref="awake" type="checkbox" class="switch"></label>
+        <label>Ouvrir les réglages sur <select id="openTo" data-pref="openTo"></select></label></div>
     </section>
     <section id="goals">
       <h2>Objectifs</h2><p>Ce que tu vises, et les habitudes qui t’y mènent.</p>

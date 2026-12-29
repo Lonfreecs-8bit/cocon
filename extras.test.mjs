@@ -17,6 +17,7 @@ assert.equal(readCode(code), code);
 assert.equal(readCode(`https://x.github.io/cocon/#salon=${code}`), code);
 assert.equal(readCode('trop court'), null);
 assert.deepEqual(readTimer({ phase: 'focus', done: 1, left: 5, running: true, from: 'x' }), { phase: 'focus', done: 1, left: 5, running: true });
+assert.equal(readTimer({ phase: 'focus', done: 0, left: 5, up: true }).up, true); // chronomètre de l'hôte
 for (const bad of [null, {}, { phase: 'x', done: 0, left: 1 }, { phase: 'focus', done: 9, left: 1 }, { phase: 'focus', done: 0, left: 1e12 }, { phase: 'focus', done: 0, left: '1' }])
   assert.equal(readTimer(bad), null);
 const sunday = new Date(2026, 11, 27, 15);

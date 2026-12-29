@@ -11,7 +11,7 @@ export function readTimer(p) {
   if (!p || !['focus', 'short', 'long'].includes(p.phase)) return null;
   if (!Number.isInteger(p.done) || p.done < 0 || p.done > 4) return null;
   if (!Number.isFinite(p.left) || p.left < 0 || p.left > 180 * 60000) return null;
-  return { phase: p.phase, done: p.done, left: p.left, running: p.running === true };
+  return { phase: p.phase, done: p.done, left: p.left, running: p.running === true, ...p.up === true && { up: true } };
 }
 
 export function connect(code, me, on) {

@@ -32,7 +32,7 @@ export function setupGroup(state, { save, say, pressed, openMember, openLogin, j
 
   function status(m, now) {
     const live = onAir(m, now), left = Math.ceil((m.until - now) / 60000);
-    if (live === 'focus') return `En focus, encore ${left} min${m.live.task ? ` · ${String(m.live.task)}` : ''}`;
+    if (live === 'focus') return `En focus${m.live.up ? ` depuis ${Math.max(1, Math.round((180 * 60000 - (m.until - now)) / 60000))} min` : `, encore ${left} min`}${m.live.task ? ` · ${String(m.live.task)}` : ''}`;
     if (live) return `En pause, encore ${left} min`;
     return m.me || m.seen < 90 ? 'En ligne' : `Vu ${ago(m.seen)}`;
   }
@@ -155,7 +155,7 @@ export function setupGroup(state, { save, say, pressed, openMember, openLogin, j
         return { emoji: g.emoji, name: g.name, date: g.date, reached: g.done, done: linked.reduce((s, h) => s + Math.min(h.done, h.target), 0), target: linked.reduce((s, h) => s + h.target, 0) };
       }),
     } : {};
-    const live = timer.endAt === null ? null : { phase: timer.phase, run: timer.left, left: Math.round(remaining(timer, now)), task, room: state.room?.code };
+    const live = timer.endAt === null ? null : { phase: timer.phase, run: timer.left, left: Math.round(remaining(timer, now)), up: timer.up, task, room: state.room?.code };
     try { await api.publish({ name: state.name, days: state.days, extra, live, liveKey: live && `${timer.endAt}|${task}|${live.room}` }); }
     catch (e) { console.warn('partage', e.message); } // repris à la synchro suivante
   }

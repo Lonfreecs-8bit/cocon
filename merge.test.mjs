@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mergeState, merge, same } from './merge.js';
 const day = (focus, timers = 1) => ({ focus, break: 0, timers, tasks: 0, started: true });
-const empty = { name: '', tasks: [], days: {}, note: '', sounds: {}, habits: [], goals: [], music: { url: '', kept: [] }, themes: { home: 'a', focus: 'a' }, cfg: { focus: 25 }, share: false };
+const empty = { name: '', tasks: [], days: {}, note: '', sounds: {}, habits: [], goals: [], music: { url: '', kept: [] }, themes: { home: 'a', focus: 'a' }, cfg: { focus: 25 }, share: false, prefs: {}, quotes: [] };
 const task = (id, text, done = false) => ({ id, text, done });
 const old = { ...empty, name: 'Hugo', tasks: [task(1, 'lire'), task(2, 'écrire')], days: { d1: day(100) }, note: 'a', cfg: { focus: 50 } };
 

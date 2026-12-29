@@ -1,22 +1,20 @@
-import { PHASES, ready, start, pause, remaining, elapsed, finish, format, minutes } from './timer.js';
+import { PHASES, CHRONOS, lengths, ready, start, pause, remaining, elapsed, finish, shown, progress, doneBy, minutes } from './timer.js';
 import { log, dayOf, streaks, summary, span, trend, duration, addDays, key } from './stats.js';
-import { embed } from './links.js';
+import { setupMusic } from './music.js';
+import { CATEGORIES, setupThemes } from './themes.js';
+import { STYLES, FONTS, FLIPS, SIZES, TALLIES, write, dial, hello, confetti } from './face.js';
 import { connect, newCode, readCode } from './rooms.js';
 import { setupHabits } from './habits.js';
 import { CLIENT_ID, rpc, session, signIn, finishSignIn, signOut, sync } from './account.js';
 import { setupGroup, readGroup, avatar } from './groupview.js';
 import { daysOf } from './group.js';
 import { same, shared } from './merge.js';
-import { SOUNDS, context, play, chime } from './sounds.js';
+import { SOUNDS, ALERTS, context, play, chime } from './sounds.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => document.querySelectorAll(selector);
 const icon = id => `<svg aria-hidden="true"><use href="#i-${id}"/></svg>`;
 const KEY = 'cocon';
-const THEMES = {
-  crepuscule: 'Crépuscule', aurore: 'Aurore', lagon: 'Lagon', braise: 'Braise', lavande: 'Lavande', foret: 'Forêt',
-  peche: 'Pêche', nuit: 'Nuit', collines: 'Collines',
-};
 const LABELS = { focus: 'Focus', short: 'Pause courte', long: 'Pause longue' };
 const MODES = { ambient: 'Ambiance', home: 'Accueil', focus: 'Focus' };
 const QUOTES = [
@@ -26,12 +24,24 @@ const QUOTES = [
   'Reviens à ce qui compte', 'Se reposer fait partie du travail',
 ];
 
+const PREFS = {
+  chrono: 'pomodoro', countdown: 25, anime: 50, episode: 20, eta: false, taskBreaks: false, taskBreak: 5, autoBreak: false,
+  style: 'digits', flip: 'nuit', bar: false, auto: false, breakAmbient: false, celebrate: true, alert: 'chime', volume: .7, streak: true, pipTask: true, tally: 'dots',
+  h24: true, size: 'regular', flipClock: false, seconds: false, greeting: true, dynamic: false, font: 'gras',
+  showTask: true, pin: false, progress: true, count: false, showQuote: true, ownQuotes: false, random: '', still: false, awake: false, openTo: 'last',
+};
 const defaults = () => ({
   name: '', mode: 'focus', tasks: [], days: {}, note: '', clear: true, sounds: {},
   habits: [], goals: [], music: { url: '', kept: [] }, room: null, synced: null, share: false,
   themes: { home: 'crepuscule', focus: 'crepuscule', ambient: 'collines' },
-  cfg: { focus: 25, short: 5, long: 15 },
+  cfg: { focus: 25, short: 5, long: 15 }, prefs: { ...PREFS }, quotes: [], local: {}, lastTab: 'themes',
 });
+// Un réglage inconnu d'une ancienne version reçoit sa valeur d'origine.
+function tidy(prefs) {
+  const out = { ...PREFS, ...prefs };
+  for (const k of ['countdown', 'anime', 'episode', 'taskBreak']) out[k] = minutes(out[k], PREFS[k]);
+  return out;
+}
 function load() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* stockage bloqué ou illisible : valeurs par défaut */ }
@@ -40,11 +50,21 @@ function load() {
     short: minutes(saved.cfg?.short, 5),
     long: minutes(saved.cfg?.long, 15),
   };
-  const out = { ...defaults(), timer: ready('focus', 0, cfg), ...saved, cfg };
+  const prefs = tidy(saved.prefs);
+  const out = { ...defaults(), timer: ready('focus', 0, lengths(prefs, cfg, saved.tasks?.find(t => !t.done))), ...saved, cfg, prefs };
   out.tasks.forEach(t => { t.id ??= crypto.randomUUID(); }); // les tâches d'avant la synchro n'en avaient pas
   return out;
 }
 const state = load();
+const task = () => state.tasks.find(t => !t.done);
+const lens = () => lengths(state.prefs, state.cfg, task());
+let planned = lens();
+function label(phase) {
+  const { chrono, eta, taskBreaks } = state.prefs;
+  if (following() || (chrono === 'pomodoro' && !(eta && taskBreaks))) return LABELS[phase];
+  if (phase !== 'focus') return chrono === 'animedoro' ? 'Épisode' : phase === 'long' ? LABELS.long : 'Pause';
+  return chrono === 'countdown' || chrono === 'stopwatch' ? CHRONOS[chrono] : LABELS.focus;
+}
 
 function say(text) {
   if ($('status').matches(':popover-open')) $('status').hidePopover();
@@ -62,10 +82,11 @@ function save() {
 
 let lock;
 async function syncWakeLock() {
-  if (state.timer.endAt === null) { lock?.release(); lock = null; return; }
+  const wanted = () => state.timer.endAt !== null || state.prefs.awake;
+  if (!wanted()) { lock?.release(); lock = null; return; }
   try {
     if (!lock || lock.released) lock = await navigator.wakeLock.request('screen');
-    if (state.timer.endAt === null) lock.release();
+    if (!wanted()) lock.release();
   } catch { /* non pris en charge ou refusé (batterie faible) : le minuteur reste juste */ }
 }
 
@@ -87,30 +108,41 @@ function setTimer(timer) {
 }
 
 function endPhase() {
-  const ended = state.timer.phase, startedOn = new Date(state.timer.endAt - state.timer.left);
-  if (ended === 'focus') state.days = log(state.days, startedOn, { timers: 1 });
-  setTimer(finish(state.timer, state.cfg));
-  chime();
-  say(`${LABELS[ended]} terminé${ended === 'focus' ? '' : 'e'}`);
+  const { timer, prefs } = state, ended = timer.phase, name = label(ended), late = Date.now() - timer.endAt;
+  if (ended === 'focus') state.days = log(state.days, new Date(timer.endAt - timer.left), { timers: 1 });
+  let next = finish(timer, lens());
+  const auto = prefs.auto || (prefs.eta && prefs.taskBreaks && prefs.autoBreak && next.phase !== 'focus');
+  if (auto && !following() && late < 300000) { // au retour d'une longue veille, on ne lance rien tout seul
+    if (next.phase === 'focus') state.days = log(state.days, new Date(), { started: true });
+    next = start(next, Date.now());
+  }
+  setTimer(next);
+  chime(prefs.alert, prefs.volume);
+  const party = ended === 'focus' && prefs.celebrate;
+  if (party) confetti();
+  say(`${name} terminé${name.startsWith('Pause') ? 'e' : ''}${party ? `. ${duration(dayOf(state.days, new Date()).focus)} de focus aujourd’hui` : ''}`);
 }
 
 function tick() {
-  const now = Date.now();
+  const now = Date.now(), { prefs } = state;
   if (state.timer.endAt !== null && now >= state.timer.endAt) endPhase();
-  const time = format(remaining(state.timer, now));
-  $('time').textContent = time;
+  const { timer } = state, time = shown(timer, now), part = progress(timer, now, lens()), style = state.mode === 'ambient' ? 'digits' : prefs.style;
+  write($('time'), time, style === 'flip');
+  dial($('dial'), style, part);
+  $('meter').firstElementChild.style.transform = `scaleX(${part})`;
   if (floating) {
     floating.document.getElementById('t').textContent = time;
-    floating.document.getElementById('p').textContent = LABELS[state.timer.phase];
-    floating.document.getElementById('b').textContent = state.timer.endAt === null ? 'Démarrer' : 'Pause';
+    floating.document.getElementById('p').textContent = prefs.pipTask && timer.phase === 'focus' && task()?.text || label(timer.phase);
+    floating.document.getElementById('b').textContent = timer.endAt === null ? 'Démarrer' : 'Pause';
     floating.document.getElementById('b').disabled = following();
   }
-  document.title = state.timer.endAt === null ? 'Cocon' : `${time} · ${LABELS[state.timer.phase]}`;
+  document.title = timer.endAt === null ? 'Cocon' : `${time} · ${label(timer.phase)}`;
   const date = new Date(now);
-  const clock = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  $('clock').textContent = clock;
+  const clock = date.toLocaleTimeString(prefs.h24 ? 'fr-FR' : 'en-US', { hour: prefs.h24 ? '2-digit' : 'numeric', minute: '2-digit', ...prefs.seconds && { second: '2-digit' }, hour12: !prefs.h24 }).replace(/\s?[AP]M/, '');
+  write($('clock'), clock, prefs.flipClock);
   $('preview').firstElementChild.textContent = clock;
-  $('hello').textContent = date.getHours() >= 18 || date.getHours() < 5 ? 'Bonsoir' : 'Bonjour';
+  $('hello').textContent = hello(date, prefs.dynamic);
+  renderProgress(now);
 }
 
 // Pastille qui glisse derrière l'option choisie.
@@ -133,39 +165,40 @@ function pressed(selector, name, value) {
   if (group) slide(group);
 }
 
-// Deux calques de fond en fondu enchaîné.
-let shown;
-function renderTheme() {
-  const theme = THEMES[state.themes[state.mode]] ? state.themes[state.mode] : 'crepuscule';
-  if (theme === shown) return;
-  const [a, b] = all('.bg'), next = a.classList.contains('show') ? b : a;
-  next.dataset.theme = theme;
-  next.classList.add('show');
-  (next === a ? b : a).classList.remove('show');
-  shown = document.body.dataset.shown = theme;
-}
-
+const themes = setupThemes(state, { save, say, pressed });
 function render() {
-  const { timer, tasks, mode } = state;
+  const fresh = lens(), unit = state.timer.phase;
+  if (state.timer.endAt === null && !following() && state.timer.left === planned[unit] * 60000) state.timer = ready(unit, state.timer.done, fresh); // une session entamée garde sa durée
+  planned = fresh;
+  const { timer, mode, prefs } = state;
   const running = timer.endAt !== null;
   document.body.dataset.mode = mode;
   document.body.classList.toggle('running', running);
-  renderTheme();
+  themes.render();
   pressed('#modes button', 'mode', mode);
   $('modeName').textContent = MODES[mode];
   pressed('#phases button', 'phase', timer.phase);
-  all('#phases button').forEach(b => { b.disabled = running || following(); });
+  all('#phases button').forEach(b => {
+    b.disabled = running || following();
+    b.hidden = !following() && !fresh[b.dataset.phase];
+    b.textContent = label(b.dataset.phase);
+  });
   $('toggle').disabled = $('reset').disabled = following();
   $('toggle').setAttribute('aria-label', running ? 'Mettre en pause' : 'Démarrer');
-  $('phaseName').textContent = LABELS[timer.phase];
-  $('rounds').setAttribute('aria-label', `${timer.done} focus sur 4`);
+  $('phaseName').textContent = label(timer.phase);
+  const done = timer.phase === 'focus' ? timer.done % 4 : timer.done, tally = TALLIES[prefs.tally]?.[1];
+  $('rounds').hidden = !!timer.up;
+  $('rounds').className = tally ? 'emoji' : '';
+  $('rounds').setAttribute('aria-label', `${done} focus sur 4`);
   $('rounds').querySelectorAll('i').forEach((dot, i) => {
-    dot.className = i < timer.done ? 'done' : i === timer.done && timer.phase === 'focus' ? 'now' : '';
+    dot.className = i < done ? 'done' : i === done && timer.phase === 'focus' ? 'now' : '';
+    dot.textContent = tally?.[i] ?? '';
   });
   const { current } = streaks(state.days, new Date());
   $('streak').textContent = `🔥 ${current}`;
   $('streak').setAttribute('aria-label', `Série de ${plural(current, 'jour')}, ouvrir les statistiques`);
-  renderGoal(timer.phase === 'focus' ? tasks.find(t => !t.done) : null);
+  renderGoal(timer.phase === 'focus' ? task() : null);
+  $('left').textContent = prefs.count ? state.tasks.filter(t => !t.done).length || '' : '';
   tick();
 }
 
@@ -207,16 +240,48 @@ function renderTasks() {
     text.setAttribute('aria-label', 'Modifier la tâche');
     text.onkeydown = e => { if (e.key === 'Enter') text.blur(); };
     text.onchange = () => { task.text = text.value.trim() || task.text; text.value = task.text; save(); render(); };
+    const eta = document.createElement('input'), unit = document.createElement('label');
+    Object.assign(eta, { type: 'number', inputMode: 'numeric', min: 1, max: 180, value: task.eta ?? '', placeholder: '–' });
+    eta.setAttribute('aria-label', `Durée estimée de ${task.text}, en minutes`);
+    eta.onkeydown = text.onkeydown;
+    eta.onchange = () => {
+      const n = minutes(eta.value, 0);
+      if (n) task.eta = n; else delete task.eta;
+      eta.value = task.eta ?? '';
+      save(); render();
+    };
+    unit.append(eta, 'min');
     del.innerHTML = icon('x');
     del.setAttribute('aria-label', `Supprimer ${task.text}`);
     del.onclick = () => { state.tasks = state.tasks.filter(t => t !== task); save(); renderTasks(); render(); };
-    li.append(checkbox(task, () => { li.classList.toggle('done', task.done); render(); }), text, del);
+    li.append(checkbox(task, () => { li.classList.toggle('done', task.done); render(); }), text, unit, del);
     return li;
   }));
 }
 
+function renderProgress(now) {
+  const { tasks, prefs, timer } = state, done = tasks.filter(t => t.done).length;
+  $('taskProgress').hidden = !prefs.progress || !tasks.length;
+  if ($('taskProgress').hidden) return;
+  const spent = prefs.eta && timer.phase === 'focus' && !timer.up ? Math.max(0, lens().focus * 60000 - remaining(timer, now)) : 0;
+  const end = doneBy(tasks, now, prefs.eta && prefs.taskBreaks ? prefs.taskBreak : 0, spent);
+  $('taskProgress').querySelector('i').style.transform = `scaleX(${done / tasks.length})`;
+  const text = `${done} sur ${plural(tasks.length, 'tâche')}${end ? `, fini vers ${new Date(end).toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit' }).replace(':', ' h ')}` : ''}`;
+  if ($('taskProgress').lastElementChild.textContent !== text) $('taskProgress').lastElementChild.textContent = text;
+}
+$('clearTasks').onclick = () => {
+  if (!state.tasks.length || !confirm('Effacer toutes tes tâches ?')) return;
+  state.tasks = [];
+  save(); renderTasks(); render();
+};
+
 // Panneaux ancrés au-dessus de leur bouton, un seul à la fois.
+const pinned = () => state.prefs.pin && state.mode === 'focus';
 function togglePop(id) {
+  if (id !== 'tasks' && pinned() && (!id || $(id).classList.contains('open'))) { // la liste épinglée revient quand un autre panneau se ferme
+    if ($('tasks').classList.contains('open')) return;
+    id = 'tasks';
+  }
   all('.pop').forEach(pop => {
     const open = pop.id === id && !pop.classList.contains('open');
     pop.classList.toggle('open', open);
@@ -239,7 +304,7 @@ function wake() {
   document.body.classList.remove('clear');
   clearTimeout(idle);
   if (state.clear) idle = setTimeout(() => {
-    const busy = document.querySelector('.pop.open, #view.open, dialog[open]');
+    const busy = document.querySelector(`.pop.open${pinned() ? ':not(#tasks)' : ''}, .pop :focus, #view.open, dialog[open]`);
     if (state.mode === 'focus' && !busy && state.timer.endAt !== null) document.body.classList.add('clear');
   }, 4000);
 }
@@ -303,10 +368,10 @@ $('reset').onclick = () => {
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     $('reset').firstElementChild.animate([{ transform: 'none' }, { transform: 'rotate(-360deg)' }], { duration: 700, easing: 'cubic-bezier(.77,0,.175,1)' });
   }
-  setTimer(ready(state.timer.phase, state.timer.done, state.cfg));
+  setTimer(ready(state.timer.phase, state.timer.done, lens()));
 };
 all('#phases button').forEach(b => {
-  b.onclick = () => setTimer(ready(b.dataset.phase, state.timer.done % 4, state.cfg));
+  b.onclick = () => setTimer(ready(b.dataset.phase, state.timer.done % 4, lens()));
 });
 all('#modes button').forEach(b => {
   b.onclick = () => { state.mode = b.dataset.mode; save(); togglePop(); render(); };
@@ -328,9 +393,34 @@ $('name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('nam
 $('name').onblur = () => { $('name').textContent = state.name; };
 
 function newQuote() {
-  const others = QUOTES.filter(q => `« ${q} »` !== $('quote').textContent);
-  $('quote').textContent = `« ${others[Math.floor(Math.random() * others.length)]} »`;
+  const own = state.quotes.map(q => q.text), all = state.prefs.ownQuotes && own.length ? own : [...QUOTES, ...own];
+  const others = all.filter(q => `« ${q} »` !== $('quote').textContent);
+  if (others.length) $('quote').textContent = `« ${others[Math.floor(Math.random() * others.length)]} »`;
 }
+function renderQuotes() {
+  $('quotes').replaceChildren(...state.quotes.map(q => {
+    const li = document.createElement('li'), text = document.createElement('input'), del = document.createElement('button');
+    text.value = q.text;
+    text.maxLength = 160;
+    text.setAttribute('aria-label', 'Modifier la citation');
+    text.onchange = () => { q.text = text.value.trim() || q.text; text.value = q.text; save(); newQuote(); };
+    del.className = 'remove';
+    del.innerHTML = icon('x');
+    del.setAttribute('aria-label', `Supprimer ${q.text}`);
+    del.onclick = () => { state.quotes = state.quotes.filter(x => x !== q); save(); renderQuotes(); newQuote(); };
+    li.append(text, del);
+    return li;
+  }));
+}
+$('quoteForm').onsubmit = e => {
+  e.preventDefault();
+  const text = $('newQuote').value.trim();
+  if (!text) return $('newQuote').focus();
+  state.quotes.push({ id: crypto.randomUUID(), text });
+  $('newQuote').value = '';
+  save(); renderQuotes();
+  $('quote').textContent = `« ${text} »`;
+};
 $('quote').onclick = newQuote;
 
 $('note').value = state.note;
@@ -379,16 +469,71 @@ $('playSounds').onclick = () => { playing = !playing && Object.keys(state.sounds
 $('clearSounds').onclick = () => { state.sounds = {}; playing = false; renderSounds(); };
 
 PHASES.forEach(phase => {
-  $(phase).value = state.cfg[phase];
-  $(phase).onchange = () => {
-    const { timer, cfg } = state;
-    const untouched = timer.phase === phase && timer.endAt === null && timer.left === cfg[phase] * 60000;
-    cfg[phase] = minutes($(phase).value, cfg[phase]);
-    $(phase).value = cfg[phase];
-    if (untouched) state.timer = ready(phase, timer.done, cfg); // une session entamée garde sa durée
-    save(); render();
+  $(phase).onchange = () => { state.cfg[phase] = minutes($(phase).value, state.cfg[phase]); changed(); };
+});
+
+// Réglages : chaque champ data-pref et chaque choix illustré suit state.prefs.
+function setPref(name, value) {
+  state.prefs[name] = value;
+  if (name === 'chrono' && !following()) setTimer(ready('focus', 0, lens()));
+  if (name === 'alert' || name === 'volume') { context(); chime(state.prefs.alert, state.prefs.volume); }
+  if (name === 'ownQuotes') newQuote();
+  changed();
+  if (name === 'awake') syncWakeLock();
+  if (name === 'pin') togglePop();
+}
+function changed() { save(); renderPrefs(); render(); }
+function choices(box, name, list, picture) {
+  $(box).append(...Object.entries(list).map(([value, title]) => {
+    const b = document.createElement('button'), art = document.createElement('i');
+    b.dataset[name] = value;
+    picture(art, value);
+    b.append(art, title);
+    b.onclick = () => setPref(name, value);
+    return b;
+  }));
+}
+choices('chronos', 'chrono', CHRONOS, art => art.remove());
+all('#chronos i').forEach(i => i.remove());
+all('#chronos button').forEach(b => { b.className = 'chip'; });
+choices('styles', 'style', STYLES, (art, style) => {
+  if (style === 'digits' || style === 'flip') { art.className = 'digits'; write(art, '25:00', style === 'flip'); }
+  else { const box = document.createElement('div'); box.className = 'dial'; dial(box, style, .62); art.append(box); }
+});
+choices('flips', 'flip', FLIPS, (art, flip) => { art.className = 'digits'; art.dataset.flip = flip; write(art, '25', true); });
+choices('sizes', 'size', SIZES, (art, size) => { art.className = 'digits'; art.textContent = '20:24'; art.dataset.scale = size; });
+choices('fonts', 'font', FONTS, (art, font) => { art.className = 'digits'; art.dataset.font = font; art.textContent = '20:24'; });
+choices('tallies', 'tally', Object.fromEntries(Object.entries(TALLIES).map(([id, [title]]) => [id, title])), (art, id) => { art.textContent = TALLIES[id][1]?.join('') ?? '●●●●'; });
+$('alert').append(...Object.entries(ALERTS).map(([id, [emoji, name]]) => new Option(`${emoji} ${name}`, id)));
+$('openTo').append(new Option('Le dernier onglet ouvert', 'last'), ...[...all('[data-tab]')].filter(b => !['account', 'group'].includes(b.dataset.tab)).map(b => new Option(b.textContent.trim(), b.dataset.tab)));
+$('random').append(new Option('Non', ''), ...Object.entries(CATEGORIES).map(([id, name]) => new Option(id === 'all' ? 'Toutes les catégories' : name, id)));
+$('random').value = state.prefs.random;
+$('random').onchange = () => { setPref('random', $('random').value); if (state.prefs.random) themes.shuffle(); };
+all('[data-pref]').forEach(field => {
+  field.onchange = () => {
+    const name = field.dataset.pref;
+    setPref(name, field.type === 'checkbox' ? field.checked : field.type === 'number' ? minutes(field.value, state.prefs[name]) : field.type === 'range' || 'number' in field.dataset ? Number(field.value) : field.value);
   };
 });
+function renderPrefs() {
+  const { prefs, cfg } = state;
+  PHASES.forEach(p => { $(p).value = cfg[p]; });
+  all('[data-pref]').forEach(field => { if (field.type === 'checkbox') field.checked = prefs[field.dataset.pref]; else field.value = prefs[field.dataset.pref]; });
+  $('random').value = prefs.random;
+  for (const name of ['chrono', 'style', 'flip', 'size', 'font', 'tally']) all(`#durations [data-${name}], #horloge [data-${name}]`).forEach(b => {
+    if (b.matches('button')) b.setAttribute('aria-pressed', b.dataset[name] === prefs[name]);
+  });
+  all('div[data-chrono]').forEach(box => { box.hidden = box.dataset.chrono !== prefs.chrono; });
+  $('flipBox').hidden = prefs.style !== 'flip' && !prefs.flipClock;
+  $('meter').hidden = !prefs.bar || prefs.style === 'bar';
+  $('streak').hidden = !prefs.streak;
+  $('goal').hidden = !prefs.showTask;
+  $('greeting').hidden = !prefs.greeting;
+  $('quote').hidden = !prefs.showQuote;
+  $('myName').value = state.name;
+  Object.assign(document.body.dataset, { font: prefs.font, size: prefs.size, flip: prefs.flip, style: prefs.style });
+}
+$('myName').onchange = () => { state.name = $('name').textContent = $('myName').value.trim(); save(); };
 for (const id of ['clear', 'clearView']) {
   $(id).checked = state.clear;
   $(id).onchange = () => setClear($(id).checked);
@@ -401,58 +546,24 @@ function showSounds(tab) {
 }
 all('#soundTabs button').forEach(b => { b.onclick = () => showSounds(b.dataset.sounds); });
 
-function loadMusic(url) {
-  const found = embed(url);
-  if (!found) return say('Ce lien n’est pas reconnu');
-  state.music.url = url;
-  save();
-  const frame = document.createElement('iframe');
-  frame.src = found.src;
-  frame.height = found.height;
-  frame.title = `Lecteur ${found.service}`;
-  frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
-  frame.referrerPolicy = 'strict-origin-when-cross-origin'; // YouTube refuse de jouer sans origine
-  $('player').replaceChildren(frame);
-}
-function renderKept() {
-  $('kept').replaceChildren(...state.music.kept.map(item => {
-    const chip = document.createElement('span'), open = document.createElement('button'), del = document.createElement('button');
-    chip.className = 'chip';
-    open.textContent = item.name;
-    open.onclick = () => { $('musicLink').value = item.url; loadMusic(item.url); };
-    del.innerHTML = icon('x');
-    del.setAttribute('aria-label', `Retirer ${item.name}`);
-    del.onclick = () => { state.music.kept = state.music.kept.filter(k => k !== item); save(); renderKept(); };
-    chip.append(open, del);
-    return chip;
-  }));
-}
-$('musicForm').onsubmit = e => { e.preventDefault(); loadMusic($('musicLink').value); };
-$('keepMusic').onclick = () => {
-  const url = $('musicLink').value.trim(), found = embed(url);
-  if (!found) return say('Colle d’abord un lien reconnu');
-  const name = prompt('Nom de ce favori', found.service)?.trim().slice(0, 40);
-  if (!name) return;
-  state.music.kept = [...state.music.kept.filter(k => k.url !== url), { name, url }];
-  save(); renderKept();
-};
+const music = setupMusic(state, { save, say, icon });
 
 // Salons : l'hôte pilote, les autres suivent. Si l'hôte part, chacun reprend la main.
 let room = null, people = [], online = false, host = null, grace;
 function following() { return !!room && !state.room.host && !!host; }
 function shareTimer() {
   if (!room || !state.room.host) return;
-  const { phase, done, endAt } = state.timer;
-  room.timer({ phase, done, left: remaining(state.timer, Date.now()), running: endAt !== null });
+  const { phase, done, endAt, up } = state.timer;
+  room.timer({ phase, done, up, left: remaining(state.timer, Date.now()), running: endAt !== null });
 }
-function followTimer({ phase, done, left, running }) {
+function followTimer({ phase, done, left, running, up }) {
   if (state.room.host) return;
   const now = Date.now(), before = state.timer;
-  const same = before.phase === phase && before.done === done && (before.endAt !== null) === running;
+  const same = before.phase === phase && before.done === done && (before.endAt !== null) === running && !!before.up === !!up;
   if (same && Math.abs(remaining(before, now) - left) < 1500) return;
   if (before.endAt !== null && before.phase !== phase && remaining(before, now) < 3000) endPhase(); // l'hôte a fini juste avant nous
   if (running && phase === 'focus') state.days = log(state.days, new Date(), { started: true });
-  setTimer({ phase, done, left, endAt: running ? now + left : null });
+  setTimer({ phase, done, left, endAt: running ? now + left : null, ...up && { up } });
 }
 function enterRoom(info) {
   leaveRoom();
@@ -552,7 +663,7 @@ async function syncNow() {
       busy: () => !document.hidden && document.activeElement?.matches('input:not([type=checkbox], [type=range]), textarea, [contenteditable]'),
       apply(next, synced) {
         const changed = !same(next, shared(state));
-        if (changed) Object.assign(state, next);
+        if (changed) { Object.assign(state, next); state.prefs = tidy(state.prefs); }
         state.synced = synced;
         try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { say('Impossible d’enregistrer sur cet appareil'); }
         if (changed) refresh();
@@ -571,16 +682,11 @@ async function syncNow() {
   if (again && !syncState) syncSoon(10000);
 }
 function refresh() { // réaffiche tout ce qui vient d'un autre appareil
-  const { timer, cfg } = state;
-  // les champs portent encore l'ancienne durée : une session pas commencée prend la nouvelle, une session entamée garde la sienne
-  if (timer.endAt === null && !following() && timer.left === $(timer.phase).value * 60000) state.timer = ready(timer.phase, timer.done, cfg);
-  PHASES.forEach(p => { $(p).value = cfg[p]; });
   $('name').textContent = state.name;
   $('note').value = state.note;
-  if (!$('player').firstChild) $('musicLink').value = state.music.url;
   if (!Object.keys(state.sounds).length) playing = false;
-  countWords(); renderSounds(); renderTasks(); renderKept(); renderHabits(); renderTheme(); render();
-  if ($('settings').open && !$('themes').hidden) renderLibrary();
+  countWords(); renderSounds(); renderTasks(); music.renderKept(); renderHabits(); renderPrefs(); renderQuotes(); render();
+  if ($('settings').open && !$('themes').hidden) themes.library();
   if ($('settings').open && !$('stats').hidden) renderStats();
 }
 function renderAccount() {
@@ -633,27 +739,6 @@ $('deleteAccount').onclick = async () => {
 $('syncNow').onclick = syncNow;
 addEventListener('online', () => syncNow());
 setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
-
-let target = 'focus';
-function renderLibrary() {
-  const theme = state.themes[target];
-  pressed('#themeModes button', 'target', target);
-  pressed('#library button', 'theme', theme);
-  $('preview').dataset.theme = theme;
-  $('preview').querySelector('small').textContent = THEMES[theme];
-}
-all('#themeModes button').forEach(b => { b.onclick = () => { target = b.dataset.target; renderLibrary(); }; });
-$('library').append(...Object.entries(THEMES).map(([id, label]) => {
-  const b = document.createElement('button');
-  b.dataset.theme = id;
-  b.innerHTML = `<i data-theme="${id}"></i>${label}`;
-  b.onclick = () => { state.themes[target] = id; save(); renderLibrary(); renderTheme(); };
-  return b;
-}));
-$('applyAll').onclick = () => {
-  for (const mode of Object.keys(MODES)) state.themes[mode] = state.themes[target];
-  save(); renderTheme(); say('Thème appliqué aux trois modes');
-};
 
 let viewed = null; // membre du groupe dont on regarde les stats
 const view = { period: '1', measure: 'focus', weeks: '26' };
@@ -768,24 +853,28 @@ function showTab(tab) {
   all('#panes > section').forEach(s => { s.hidden = s.id !== tab; });
   all('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === tab));
   $('panes').scrollTop = 0;
+  state.lastTab = tab;
   if (tab === 'stats') renderStats();
-  if (tab === 'themes') renderLibrary();
+  if (tab === 'themes') themes.library();
+  if (tab === 'citations') renderQuotes();
+  if (tab === 'extras') $('myName').value = state.name;
   if (tab === 'account') renderAccount();
   if (tab === 'group') group.open();
   if (tab === 'rooms') $('roomMe').value = state.name;
 }
 function openSettings(tab) {
   togglePop();
-  target = state.mode;
+  themes.library(state.mode);
   $('settings').showModal();
   showTab(tab);
 }
 all('[data-tab]').forEach(b => { b.onclick = () => { viewed = null; showTab(b.dataset.tab); }; });
-$('openSettings').onclick = () => openSettings('themes');
+$('openSettings').onclick = () => { viewed = null; openSettings(state.prefs.openTo === 'last' ? state.lastTab : state.prefs.openTo); };
+$('shuffle').onclick = () => { themes.shuffle(); themes.library(); };
 $('streak').onclick = () => { viewed = null; openSettings('stats'); };
 $('closeSettings').onclick = () => $('settings').close();
 $('settings').onclick = e => { if (e.target === $('settings')) $('settings').close(); };
-$('settings').onclose = () => wake();
+$('settings').onclose = () => { save(); wake(); };
 addEventListener('resize', () => all('.segmented').forEach(slide));
 
 $('fullscreen').hidden = !document.fullscreenEnabled || matchMedia('(display-mode: standalone)').matches;
@@ -804,9 +893,9 @@ for (let i = 0; i < 16; i++) {
   $('fireflies').append(fly);
 }
 const renderHabits = setupHabits(state, save);
+if (state.prefs.random) themes.ready.then(themes.shuffle);
 showSounds('tiles');
-renderKept();
-$('musicLink').value = state.music.url;
+renderPrefs();
 newQuote();
 countWords();
 renderSounds();
@@ -815,6 +904,7 @@ render();
 syncWakeLock();
 wake();
 setInterval(tick, 250);
+if (pinned()) togglePop();
 document.querySelector('[data-tab=account]').hidden = document.querySelector('[data-tab=group]').hidden = $('openGroup').hidden = !CLIENT_ID;
 const returned = location.hash;
 finishSignIn(returned).then(s => {
@@ -837,4 +927,12 @@ if (invited) {
 } else if (state.room && Date.now() - state.room.at < 12 * 3600000) enterRoom(state.room);
 else state.room = null;
 navigator.storage?.persist?.();
-navigator.serviceWorker?.register('sw.js');
+// Une mise à jour s'installe sans double rechargement : tout de suite au lancement, sinon quand l'app passe en arrière-plan.
+const updating = navigator.serviceWorker?.controller, opened = performance.now();
+let stale = false;
+function swap() {
+  if (stale && !playing && !room && $('mini').hidden && !document.querySelector('dialog[open], :focus:is(input, textarea)') && (document.hidden || performance.now() - opened < 12000)) location.reload();
+}
+navigator.serviceWorker?.addEventListener('controllerchange', () => { stale = !!updating; swap(); });
+document.addEventListener('visibilitychange', swap);
+navigator.serviceWorker?.register('sw.js').then(r => { document.addEventListener('visibilitychange', () => { if (!document.hidden) r?.update().catch(() => {}); }); });
