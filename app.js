@@ -1,5 +1,8 @@
 import { PHASES, ready, start, pause, remaining, elapsed, finish, format, minutes } from './timer.js';
 import { log, dayOf, streaks, summary, span, trend, duration, addDays, key } from './stats.js';
+import { embed } from './links.js';
+import { connect, newCode, readCode } from './rooms.js';
+import { setupHabits } from './habits.js';
 import { SOUNDS, context, play, chime } from './sounds.js';
 
 const $ = id => document.getElementById(id);
@@ -29,6 +32,7 @@ function load() {
   };
   return {
     name: '', mode: 'focus', tasks: [], days: {}, note: '', clear: true, sounds: {},
+    habits: [], goals: [], music: { url: '', kept: [] }, room: null,
     themes: { home: 'crepuscule', focus: 'crepuscule', ambient: 'collines' },
     timer: ready('focus', 0, cfg),
     ...saved, cfg,
@@ -69,19 +73,28 @@ function setTimer(timer) {
   render();
   syncWakeLock();
   wake();
+  shareTimer();
+}
+
+function endPhase() {
+  const ended = state.timer.phase, startedOn = new Date(state.timer.endAt - state.timer.left);
+  if (ended === 'focus') state.days = log(state.days, startedOn, { timers: 1 });
+  setTimer(finish(state.timer, state.cfg));
+  chime();
+  say(`${LABELS[ended]} terminé${ended === 'focus' ? '' : 'e'}`);
 }
 
 function tick() {
   const now = Date.now();
-  if (state.timer.endAt !== null && now >= state.timer.endAt) {
-    const ended = state.timer.phase, startedOn = new Date(state.timer.endAt - state.timer.left);
-    if (ended === 'focus') state.days = log(state.days, startedOn, { timers: 1 });
-    setTimer(finish(state.timer, state.cfg));
-    chime();
-    say(`${LABELS[ended]} terminé${ended === 'focus' ? '' : 'e'}`);
-  }
+  if (state.timer.endAt !== null && now >= state.timer.endAt) endPhase();
   const time = format(remaining(state.timer, now));
   $('time').textContent = time;
+  if (floating) {
+    floating.document.getElementById('t').textContent = time;
+    floating.document.getElementById('p').textContent = LABELS[state.timer.phase];
+    floating.document.getElementById('b').textContent = state.timer.endAt === null ? 'Démarrer' : 'Pause';
+    floating.document.getElementById('b').disabled = following();
+  }
   document.title = state.timer.endAt === null ? 'Cocon' : `${time} · ${LABELS[state.timer.phase]}`;
   const date = new Date(now);
   const clock = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -131,7 +144,8 @@ function render() {
   pressed('#modes button', 'mode', mode);
   $('modeName').textContent = MODES[mode];
   pressed('#phases button', 'phase', timer.phase);
-  all('#phases button').forEach(b => { b.disabled = running; });
+  all('#phases button').forEach(b => { b.disabled = running || following(); });
+  $('toggle').disabled = $('reset').disabled = following();
   $('toggle').setAttribute('aria-label', running ? 'Mettre en pause' : 'Démarrer');
   $('phaseName').textContent = LABELS[timer.phase];
   $('rounds').setAttribute('aria-label', `${timer.done} focus sur 4`);
@@ -200,22 +214,24 @@ function togglePop(id) {
     document.querySelector(`[data-pop=${pop.id}]`).setAttribute('aria-expanded', open);
   });
   document.body.classList.toggle('pop-open', !!document.querySelector('.pop.open'));
+  if (id === 'sounds') slide($('soundTabs'));
   wake();
 }
 all('[data-pop]').forEach(b => { b.onclick = () => togglePop(b.dataset.pop); });
 document.addEventListener('pointerdown', e => {
-  if (document.querySelector('.pop.open') && !e.target.closest('.pop, #bar, #timer, dialog')) togglePop();
+  if (document.querySelector('.pop.open') && !e.target.closest('.pop, #bar, #timer, #home, dialog')) togglePop();
+  if (!e.target.closest('#view, #openView')) toggleView(false);
 });
 
 // Mode épuré : après 4 s sans geste, il ne reste que le temps.
 let idle;
-function wake(delay = 4000) {
+function wake() {
   document.body.classList.remove('clear');
   clearTimeout(idle);
-  if (state.clear || delay === 0) idle = setTimeout(() => {
-    const busy = document.querySelector('.pop.open, dialog[open]');
-    if (state.mode === 'focus' && !busy && (state.timer.endAt !== null || delay === 0)) document.body.classList.add('clear');
-  }, delay);
+  if (state.clear) idle = setTimeout(() => {
+    const busy = document.querySelector('.pop.open, #view.open, dialog[open]');
+    if (state.mode === 'focus' && !busy && state.timer.endAt !== null) document.body.classList.add('clear');
+  }, 4000);
 }
 let mouse = '';
 document.addEventListener('pointermove', e => {
@@ -228,11 +244,45 @@ document.addEventListener('pointerup', () => {
 });
 document.addEventListener('keydown', e => {
   if (e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'Escape') toggleView(false);
   if (e.key === 'Escape' && document.querySelector('.pop.open')) return togglePop();
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]')) {
+    if (e.key.toLowerCase() === 'c') { setClear(!state.clear); say(state.clear ? 'Mode épuré activé' : 'Mode épuré coupé'); return; }
+    if (e.key.toLowerCase() === 'p' && !$('float').hidden) return $('float').click();
+  }
   if (e.key === ' ' && !e.target.closest('button') && !$('settings').open) { e.preventDefault(); $('toggle').click(); return; }
   wake();
 });
-$('clearNow').onclick = () => setTimeout(wake, 80, 0);
+
+function toggleView(open) {
+  $('view').classList.toggle('open', open);
+  $('view').inert = !open;
+  $('openView').setAttribute('aria-expanded', open);
+}
+$('openView').onclick = () => { toggleView(!$('view').classList.contains('open')); wake(); };
+function setClear(on) {
+  state.clear = $('clear').checked = $('clearView').checked = on;
+  save(); wake();
+}
+
+// Fenêtre flottante : Chrome et Edge sur PC. Safari n'offre rien d'équivalent aux apps web, le bouton y est masqué.
+let floating = null;
+$('float').hidden = !('documentPictureInPicture' in window);
+$('float').onclick = async () => {
+  toggleView(false);
+  if (floating) return floating.close();
+  try { floating = await documentPictureInPicture.requestWindow({ width: 320, height: 200 }); }
+  catch { return say('Le navigateur a refusé la fenêtre flottante'); }
+  floating.document.body.innerHTML = `<style>
+    @font-face { font-family: Clock; src: url(${new URL('clock.woff2', location.href)}); font-weight: 100 900; font-stretch: 62% 125%; }
+    body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; gap: 1vh; background: linear-gradient(150deg, #100f1c 30%, #5b14ad 75%, #d4604f); color: #fff; font: 600 max(12px, 7vh) system-ui, sans-serif; }
+    #t { font: 720 min(36vh, 21vw)/1 Clock, sans-serif; font-stretch: 125%; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+    button { font: inherit; color: inherit; background: #0000004d; border: 0; border-radius: 10px; padding: 1.5vh 5vw; margin-top: 3vh; cursor: pointer; } button:disabled { opacity: .5; }
+  </style><span id="p"></span><span id="t"></span><button id="b"></button>`;
+  floating.document.getElementById('b').onclick = () => $('toggle').click();
+  floating.addEventListener('pagehide', () => { floating = null; });
+  tick();
+};
 
 $('toggle').onclick = () => {
   context();
@@ -329,8 +379,148 @@ PHASES.forEach(phase => {
     save(); render();
   };
 });
-$('clear').checked = state.clear;
-$('clear').onchange = () => { state.clear = $('clear').checked; save(); wake(); };
+for (const id of ['clear', 'clearView']) {
+  $(id).checked = state.clear;
+  $(id).onchange = () => setClear($(id).checked);
+}
+
+function showSounds(tab) {
+  for (const id of ['tiles', 'music']) $(id).hidden = id !== tab;
+  $('playSounds').hidden = $('clearSounds').hidden = tab !== 'tiles';
+  pressed('#soundTabs button', 'sounds', tab);
+}
+all('#soundTabs button').forEach(b => { b.onclick = () => showSounds(b.dataset.sounds); });
+
+function loadMusic(url) {
+  const found = embed(url);
+  if (!found) return say('Ce lien n’est pas reconnu');
+  state.music.url = url;
+  save();
+  const frame = document.createElement('iframe');
+  frame.src = found.src;
+  frame.height = found.height;
+  frame.title = `Lecteur ${found.service}`;
+  frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+  frame.referrerPolicy = 'strict-origin-when-cross-origin'; // YouTube refuse de jouer sans origine
+  $('player').replaceChildren(frame);
+}
+function renderKept() {
+  $('kept').replaceChildren(...state.music.kept.map(item => {
+    const chip = document.createElement('span'), open = document.createElement('button'), del = document.createElement('button');
+    chip.className = 'chip';
+    open.textContent = item.name;
+    open.onclick = () => { $('musicLink').value = item.url; loadMusic(item.url); };
+    del.innerHTML = icon('x');
+    del.setAttribute('aria-label', `Retirer ${item.name}`);
+    del.onclick = () => { state.music.kept = state.music.kept.filter(k => k !== item); save(); renderKept(); };
+    chip.append(open, del);
+    return chip;
+  }));
+}
+$('musicForm').onsubmit = e => { e.preventDefault(); loadMusic($('musicLink').value); };
+$('keepMusic').onclick = () => {
+  const url = $('musicLink').value.trim(), found = embed(url);
+  if (!found) return say('Colle d’abord un lien reconnu');
+  const name = prompt('Nom de ce favori', found.service)?.trim().slice(0, 40);
+  if (!name) return;
+  state.music.kept = [...state.music.kept.filter(k => k.url !== url), { name, url }];
+  save(); renderKept();
+};
+
+// Salons : l'hôte pilote, les autres suivent. Si l'hôte part, chacun reprend la main.
+let room = null, people = [], online = false;
+function following() { return !!room && !state.room.host && people.some(p => p.host); }
+function shareTimer() {
+  if (!room || !state.room.host) return;
+  const { phase, done, endAt } = state.timer;
+  room.timer({ phase, done, left: remaining(state.timer, Date.now()), running: endAt !== null });
+}
+function followTimer({ phase, done, left, running }) {
+  if (state.room.host) return;
+  const now = Date.now(), before = state.timer;
+  const same = before.phase === phase && before.done === done && (before.endAt !== null) === running;
+  if (same && Math.abs(remaining(before, now) - left) < 1500) return;
+  if (before.endAt !== null && before.phase !== phase && remaining(before, now) < 3000) endPhase(); // l'hôte a fini juste avant nous
+  if (running && phase === 'focus') state.days = log(state.days, new Date(), { started: true });
+  setTimer({ phase, done, left, endAt: running ? now + left : null });
+}
+function enterRoom(info) {
+  leaveRoom();
+  state.room = info;
+  save();
+  room = connect(info.code, { name: state.name, host: info.host, room: info.name }, {
+    status(up) { online = up; renderRoom(); },
+    people(list) {
+      const grew = list.length > people.length;
+      people = list;
+      const host = list.find(p => p.host);
+      if (host && !state.room.host) state.room.name = host.room;
+      if (grew) shareTimer(); // le nouveau venu reçoit l'état du minuteur
+      renderRoom(); render();
+    },
+    timer: followTimer,
+  });
+  renderRoom();
+}
+function leaveRoom() {
+  room?.leave();
+  room = null; people = []; online = false; state.room = null;
+  save(); renderRoom(); render();
+}
+const roomLink = () => `${location.origin}${location.pathname}#salon=${state.room.code}`;
+function face(person) {
+  const node = document.createElement('i');
+  node.textContent = person.name[0].toUpperCase();
+  node.style.background = `hsl(${[...person.name].reduce((s, c) => s + c.charCodeAt(0) * 37, 0) % 360} 55% 38%)`;
+  return node;
+}
+function renderRoom() {
+  const inside = !!room;
+  $('lobby').hidden = inside;
+  $('inRoom').hidden = $('roomPill').hidden = !inside;
+  if (!inside) return;
+  const name = state.room.name || 'Salon', host = people.find(p => p.host);
+  $('roomTitle').textContent = name;
+  $('roomState').textContent = !online ? 'Connexion en cours…' : state.room.host ? 'Tu es l’hôte : ton minuteur est celui de tout le monde.'
+    : host ? `${host.name} pilote le minuteur.` : 'L’hôte n’est pas là. Tu gardes la main sur ton minuteur.';
+  $('roomLink').value = roomLink();
+  $('people').replaceChildren(...people.map(p => {
+    const li = document.createElement('li'), label = document.createElement('span'), role = document.createElement('small');
+    label.textContent = p.name + (p.me ? ' (toi)' : '');
+    role.textContent = p.host ? 'Hôte' : '';
+    li.append(face(p), label, role);
+    return li;
+  }));
+  $('faces').replaceChildren(...people.slice(0, 4).map(face));
+  $('roomLabel').textContent = online ? `${name} · ${people.length}` : 'Connexion…';
+}
+function takeName() {
+  const name = $('roomMe').value.trim();
+  if (!name) { $('roomMe').focus(); say('Écris d’abord ton prénom'); return false; }
+  state.name = $('name').textContent = name;
+  save();
+  context(); // ce geste autorise la sonnerie, même si c'est l'hôte qui lance le minuteur
+  return true;
+}
+$('hostForm').onsubmit = e => {
+  e.preventDefault();
+  if (takeName()) enterRoom({ code: newCode(), host: true, name: $('roomName').value.trim() || `Salon de ${state.name}`, at: Date.now() });
+};
+$('joinForm').onsubmit = e => {
+  e.preventDefault();
+  const code = readCode($('roomCode').value);
+  if (!code) return say('Ce lien ou ce code n’est pas valide');
+  if (takeName()) enterRoom({ code, host: false, name: '', at: Date.now() });
+};
+$('leaveRoom').onclick = leaveRoom;
+$('shareRoom').onclick = async () => {
+  try {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: `Cocon : ${state.room.name}`, url: roomLink() });
+    else { await navigator.clipboard.writeText(roomLink()); say('Lien copié'); }
+  } catch (e) { if (e.name !== 'AbortError') $('roomLink').select(); }
+};
+$('roomPill').onclick = () => openSettings('rooms');
+setInterval(shareTimer, 20000);
 
 let target = 'focus';
 function renderLibrary() {
@@ -446,6 +636,7 @@ function showTab(tab) {
   $('panes').scrollTop = 0;
   if (tab === 'stats') renderStats();
   if (tab === 'themes') renderLibrary();
+  if (tab === 'rooms') $('roomMe').value = state.name;
 }
 function openSettings(tab) {
   togglePop();
@@ -465,7 +656,7 @@ $('fullscreen').hidden = !document.fullscreenEnabled || matchMedia('(display-mod
 $('fullscreen').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { tick(); syncWakeLock(); }
+  if (!document.hidden) { tick(); syncWakeLock(); room?.wake(); renderHabits(); }
 });
 document.addEventListener('focusout', () => scrollTo(0, 0)); // l'iPad laisse la page décalée après le clavier
 
@@ -474,6 +665,10 @@ for (let i = 0; i < 16; i++) {
   fly.style.cssText = `left:${Math.random() * 98}%;top:${Math.random() * 90}%;animation-delay:${-Math.random() * 9}s;animation-duration:${7 + Math.random() * 6}s`;
   $('fireflies').append(fly);
 }
+const renderHabits = setupHabits(state, save);
+showSounds('tiles');
+renderKept();
+$('musicLink').value = state.music.url;
 newQuote();
 countWords();
 renderSounds();
@@ -482,5 +677,13 @@ render();
 syncWakeLock();
 wake();
 setInterval(tick, 250);
+const invited = readCode(location.hash);
+if (invited) {
+  history.replaceState(null, '', location.pathname);
+  state.room = null;
+  openSettings('rooms');
+  $('roomCode').value = invited;
+} else if (state.room && Date.now() - state.room.at < 12 * 3600000) enterRoom(state.room);
+else state.room = null;
 navigator.storage?.persist?.();
 navigator.serviceWorker?.register('sw.js');

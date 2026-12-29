@@ -33,6 +33,11 @@
   <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" /> <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" /> <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" /> <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" /> <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" /></symbol>
   <symbol id="i-timer" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2" /> <line x1="12" x2="15" y1="14" y2="11" /> <circle cx="12" cy="14" r="8" /></symbol>
   <symbol id="i-chart-column" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16" /> <path d="M18 17V9" /> <path d="M13 17V5" /> <path d="M8 17v-3" /></symbol>
+  <symbol id="i-circle-check-big" viewBox="0 0 24 24"><path d="M21.801 10A10 10 0 1 1 17 3.335" /> <path d="m9 11 3 3L22 4" /></symbol>
+  <symbol id="i-picture-in-picture-2" viewBox="0 0 24 24"><path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4" /> <rect width="10" height="7" x="12" y="13" rx="2" /></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" /></symbol>
+  <symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></symbol>
 </svg>
 <div class="bg"></div>
 <div class="bg"></div>
@@ -48,6 +53,7 @@
     <section id="home">
       <p id="greeting"><span id="hello"></span> <span id="name" contenteditable="plaintext-only" role="textbox" aria-label="Ton prénom" data-placeholder="ton prénom" spellcheck="false" enterkeyhint="done"></span>&nbsp;!</p>
       <p id="clock" class="digits"></p>
+      <div id="homeHabits" role="group" aria-label="Habitudes du jour"></div>
     </section>
     <section id="timer">
       <div id="goal" class="chrome"></div>
@@ -62,7 +68,11 @@
       <div id="controls" class="chrome">
         <button id="toggle" class="glass"><span><svg aria-hidden="true"><use href="#i-play"/></svg></span><span><svg aria-hidden="true"><use href="#i-pause"/></svg></span></button>
         <button id="reset" class="glass" aria-label="Recommencer" title="Recommencer"><svg aria-hidden="true"><use href="#i-refresh-cw"/></svg></button>
-        <button id="clearNow" class="glass" aria-label="Mode épuré" title="Mode épuré"><svg aria-hidden="true"><use href="#i-eye-off"/></svg></button>
+        <button id="openView" class="glass" aria-label="Options d’affichage" title="Options d’affichage" aria-expanded="false"><svg aria-hidden="true"><use href="#i-picture-in-picture-2"/></svg></button>
+        <div id="view" inert>
+          <button id="float"><svg aria-hidden="true"><use href="#i-picture-in-picture-2"/></svg><span>Fenêtre flottante<small>Le minuteur reste au-dessus de tes autres fenêtres</small></span><kbd>P</kbd></button>
+          <label><svg aria-hidden="true"><use href="#i-eye-off"/></svg><span>Mode épuré<small>Seulement le temps pendant le focus</small></span><input id="clearView" type="checkbox" class="switch"><kbd>C</kbd></label>
+        </div>
       </div>
     </section>
   </main>
@@ -70,9 +80,11 @@
   <nav id="bar">
     <div>
       <button class="dash" data-pop="tasks" aria-label="Tâches" title="Tâches" aria-expanded="false"><svg aria-hidden="true"><use href="#i-list-checks"/></svg></button>
+      <button class="dash" data-pop="habits" aria-label="Habitudes" title="Habitudes" aria-expanded="false"><svg aria-hidden="true"><use href="#i-circle-check-big"/></svg></button>
       <button class="dash" data-pop="sounds" aria-label="Sons" title="Sons" aria-expanded="false"><svg aria-hidden="true"><use href="#i-music"/></svg></button>
       <button class="dash" data-pop="notes" aria-label="Notes" title="Notes" aria-expanded="false"><svg aria-hidden="true"><use href="#i-pencil"/></svg></button>
     </div>
+    <button id="roomPill" hidden><span id="faces"></span><span id="roomLabel"></span></button>
     <div>
       <button id="streak" class="dash" title="Statistiques"></button>
       <div id="modes" role="group" aria-label="Mode">
@@ -92,11 +104,24 @@
     <form id="add"><button aria-label="Ajouter"><svg aria-hidden="true"><use href="#i-plus"/></svg></button><input id="newTask" aria-label="Ajouter une tâche" placeholder="Ajouter une tâche" maxlength="200" autocomplete="off" enterkeyhint="done"></form>
   </section>
 
-  <section id="sounds" class="pop" aria-label="Sons" inert>
-    <header><span class="badge"><svg aria-hidden="true"><use href="#i-music"/></svg></span><h2>Sons</h2>
+  <section id="habits" class="pop" aria-label="Habitudes" inert>
+    <header><span class="badge"><svg aria-hidden="true"><use href="#i-circle-check-big"/></svg></span><h2>Habitudes <small>Coche ce que tu continues de faire</small></h2>
+      <button class="small" data-add-habit aria-label="Ajouter une habitude" title="Ajouter une habitude"><svg aria-hidden="true"><use href="#i-plus"/></svg></button></header>
+    <ul id="habitList"></ul>
+    <div id="habitEmpty"><strong>Construis une routine qui tient</strong><p>Choisis quelques habitudes, coche-les chaque jour et relie-les à un objectif si tu veux.</p><button class="primary" data-add-habit>Ajouter une habitude</button></div>
+  </section>
+
+  <section id="sounds" class="pop" aria-label="Sons et musique" inert>
+    <header><span class="badge"><svg aria-hidden="true"><use href="#i-music"/></svg></span><div id="soundTabs" class="segmented" role="group" aria-label="Sons ou musique"><button data-sounds="tiles">Sons</button><button data-sounds="music">Ma musique</button></div>
       <button id="playSounds" class="small accent"><span><svg aria-hidden="true"><use href="#i-play"/></svg></span><span><svg aria-hidden="true"><use href="#i-pause"/></svg></span></button>
       <button id="clearSounds" class="small" aria-label="Tout enlever" title="Tout enlever"><svg aria-hidden="true"><use href="#i-refresh-cw"/></svg></button></header>
     <div id="tiles"></div>
+    <div id="music">
+      <form id="musicForm"><input id="musicLink" type="url" inputmode="url" aria-label="Lien de playlist ou de vidéo" placeholder="Colle un lien de playlist ou de vidéo" autocomplete="off"><button class="primary">Charger</button><button id="keepMusic" type="button" class="soft">Garder</button></form>
+      <p>Spotify, YouTube, Apple Music, Deezer ou SoundCloud. Il faut internet. Pour les titres en entier, connecte-toi au service dans ce navigateur.</p>
+      <div id="kept" class="chips"></div>
+      <div id="player"></div>
+    </div>
   </section>
 
   <section id="notes" class="pop" aria-label="Notes" inert>
@@ -114,7 +139,9 @@
     <button id="closeSettings" aria-label="Fermer"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
     <button data-tab="themes"><svg aria-hidden="true"><use href="#i-palette"/></svg>Thèmes</button>
     <button data-tab="durations"><svg aria-hidden="true"><use href="#i-timer"/></svg>Minuteur</button>
+    <button data-tab="goals"><svg aria-hidden="true"><use href="#i-flag"/></svg>Objectifs</button>
     <button data-tab="stats"><svg aria-hidden="true"><use href="#i-chart-column"/></svg>Stats</button>
+    <button data-tab="rooms"><svg aria-hidden="true"><use href="#i-users"/></svg>Salons</button>
   </div>
   <div id="panes">
     <section id="themes">
@@ -135,6 +162,35 @@
       <div class="group">
         <label>Mode épuré pendant le focus <input id="clear" type="checkbox" class="switch"></label>
         <p>Tout s’efface sauf le temps quand tu ne touches à rien.</p>
+      </div>
+    </section>
+    <section id="goals">
+      <h2>Objectifs</h2><p>Ce que tu vises, et les habitudes qui t’y mènent.</p>
+      <div id="goalList"></div>
+      <div class="group">
+        <div id="goalEmpty"><span aria-hidden="true">🎯</span><strong>Aucun objectif pour l’instant</strong></div>
+        <form id="goalForm">
+          <input id="goalName" aria-label="Ton objectif" placeholder="Écris ton objectif" maxlength="80" autocomplete="off">
+          <label>Pour le <input id="goalDate" type="date"></label>
+          <button class="primary">Ajouter</button>
+        </form>
+        <div id="goalIdeas"></div>
+      </div>
+    </section>
+    <section id="rooms">
+      <h2>Travailler ensemble</h2><p>Un minuteur partagé avec tes amis, pour avancer en même temps.</p>
+      <div id="lobby">
+        <div class="group"><label>Ton prénom <input id="roomMe" maxlength="40" autocomplete="off" placeholder="Visible par les autres"></label></div>
+        <form id="hostForm" class="group line"><strong>Ouvrir un salon</strong><input id="roomName" aria-label="Nom du salon" placeholder="Nom du salon" maxlength="60" autocomplete="off"><button class="primary">Ouvrir</button></form>
+        <form id="joinForm" class="group line"><strong>Rejoindre un salon</strong><input id="roomCode" aria-label="Lien ou code du salon" placeholder="Colle le lien ou le code" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="primary">Rejoindre</button></form>
+        <h3>Comment ça marche</h3>
+        <ol id="steps"><li><strong>Ouvre un salon</strong>Donne-lui un nom que tes amis reconnaîtront.</li><li><strong>Envoie le lien</strong>Seules les personnes qui l’ont peuvent entrer.</li><li><strong>Lance le minuteur</strong>Tu lances, mets en pause et passes. Tout le monde suit.</li></ol>
+      </div>
+      <div id="inRoom" hidden>
+        <div class="group"><h3 id="roomTitle"></h3><p id="roomState"></p>
+          <div class="line"><input id="roomLink" aria-label="Lien du salon" readonly><button id="shareRoom" class="primary">Envoyer le lien</button></div></div>
+        <div class="group"><h3>Présents</h3><ul id="people"></ul></div>
+        <button id="leaveRoom" class="soft">Quitter le salon</button>
       </div>
     </section>
     <section id="stats">
@@ -171,6 +227,19 @@
   </section>
     </section>
   </div>
+</dialog>
+<dialog id="habitDialog" class="modal" aria-labelledby="habitTitle">
+  <button id="closeHabit" aria-label="Fermer"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+  <span aria-hidden="true">✨</span>
+  <h2 id="habitTitle">Qu’est-ce que tu veux garder comme rythme ?</h2><p>Choisis une idée ou écris la tienne.</p>
+  <div id="categories" class="chips" role="group" aria-label="Catégories"></div>
+  <div id="ideas" class="chips"></div>
+  <form id="habitForm">
+    <input id="habitName" aria-label="Nom de l’habitude" placeholder="Nom de l’habitude" maxlength="60" autocomplete="off">
+    <div class="row"><span>Fois par semaine</span><div id="targets" role="group" aria-label="Fois par semaine"></div></div>
+    <label class="row">Objectif relié <select id="habitGoal"></select></label>
+    <button class="primary">Ajouter l’habitude</button>
+  </form>
 </dialog>
 <script type="module" src="app.js"></script>
 </body>
