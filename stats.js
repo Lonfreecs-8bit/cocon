@@ -12,17 +12,21 @@ export function log(days, date, change) {
   return { ...days, [key(date)]: day };
 }
 
-// Un jour compte dès qu'un focus est lancé ; un week-end sans session ne casse pas la série.
-export function streaks(days, today) {
-  const first = Object.keys(days).filter(k => days[k].started).sort()[0];
-  let current = 0, longest = 0;
-  if (!first) return { current, longest };
-  for (let d = parse(first); d <= today; d = addDays(d, 1)) {
-    if (dayOf(days, d).started) current++;
-    else if (d.getDay() % 6 !== 0 && key(d) !== key(today)) current = 0;
-    longest = Math.max(longest, current);
+// Un jour compte dès qu'un focus est lancé ; un week-end sans session ne casse pas la série. Série au soir de chaque jour, en une passe.
+function runs(days, today) {
+  const first = Object.keys(days).filter(k => days[k].started).sort()[0], out = {};
+  let current = 0;
+  if (first) for (let d = parse(first); d <= today; d = addDays(d, 1)) {
+    const { started } = dayOf(days, d);
+    if (started) current++;
+    out[key(d)] = current; // un jour pas encore commencé garde la série de la veille
+    if (!started && d.getDay() % 6 !== 0) current = 0;
   }
-  return { current, longest };
+  return out;
+}
+export function streaks(days, today) {
+  const all = Object.values(runs(days, today));
+  return { current: all.at(-1) ?? 0, longest: all.reduce((a, b) => Math.max(a, b), 0) };
 }
 
 // Flocus ne publie pas sa formule exacte : ingrédients et bonus de série viennent de son aide, les poids sont les nôtres.
@@ -36,12 +40,12 @@ export function score(day, streak) {
 }
 
 export function summary(days, end, length) {
-  const total = { ...EMPTY };
+  const total = { ...EMPTY }, series = runs(days, end);
   let scores = 0, active = 0;
   for (let i = 0; i < length; i++) {
     const date = addDays(end, -i), day = dayOf(days, date);
     for (const k of ['focus', 'break', 'timers', 'tasks']) total[k] += day[k];
-    if (day.focus || day.tasks) { active++; scores += score(day, streaks(days, date).current); }
+    if (day.focus || day.tasks) { active++; scores += score(day, series[key(date)] ?? 0); }
   }
   return { ...total, score: active ? Math.round(scores / active) : 0 };
 }
@@ -67,3 +71,4 @@ export function duration(ms) {
   if (m < 1) return `${Math.floor(ms / 1000)} s`;
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${pad(m % 60)}` : ''}`;
 }
+export const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;

@@ -1,5 +1,5 @@
 import { PHASES, CHRONOS, lengths, ready, start, pause, remaining, elapsed, finish, shown, progress, doneBy, minutes } from './timer.js';
-import { log, dayOf, streaks, summary, span, trend, duration, addDays, key } from './stats.js';
+import { log, dayOf, streaks, summary, span, trend, duration, plural, addDays, key } from './stats.js';
 import { setupMusic } from './music.js';
 import { CATEGORIES, setupThemes } from './themes.js';
 import { STYLES, FONTS, FLIPS, SIZES, TALLIES, write, dial, hello, confetti } from './face.js';
@@ -32,7 +32,7 @@ const PREFS = {
 };
 const defaults = () => ({
   name: '', mode: 'focus', tasks: [], days: {}, note: '', clear: true, sounds: {},
-  habits: [], goals: [], music: { url: '', kept: [] }, room: null, synced: null, share: false,
+  habits: [], goals: [], music: { url: '', kept: [] }, room: null, synced: null, sent: null, share: false,
   themes: { home: 'crepuscule', focus: 'crepuscule', ambient: 'collines' },
   cfg: { focus: 25, short: 5, long: 15 }, prefs: { ...PREFS }, quotes: [], local: {}, lastTab: 'themes',
 });
@@ -55,6 +55,13 @@ function load() {
   out.tasks.forEach(t => { t.id ??= crypto.randomUUID(); }); // les tâches d'avant la synchro n'en avaient pas
   return out;
 }
+// Un seul onglet à la fois : deux copies ouvertes s'effaceraient l'une l'autre. Le dernier ouvert prend la main.
+await new Promise(ok => {
+  if (!navigator.locks) return ok();
+  let mine = false;
+  navigator.locks.request('cocon', { steal: true }, () => { mine = true; ok(); return new Promise(() => {}); })
+    .catch(() => mine ? location.replace('ailleurs.html') : ok());
+});
 const state = load();
 const task = () => state.tasks.find(t => !t.done);
 const lens = () => lengths(state.prefs, state.cfg, task());
@@ -74,8 +81,8 @@ function say(text) {
   clearTimeout(say.id);
   say.id = setTimeout(() => $('status').classList.remove('show'), 5000);
 }
-function save() {
-  syncSoon();
+function save() { syncSoon(); store(); }
+function store() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch { say('Impossible d’enregistrer sur cet appareil'); }
 }
@@ -123,8 +130,10 @@ function endPhase() {
   say(`${name} terminé${name.startsWith('Pause') ? 'e' : ''}${party ? `. ${duration(dayOf(state.days, new Date()).focus)} de focus aujourd’hui` : ''}`);
 }
 
+let shownDay = key(new Date());
 function tick() {
   const now = Date.now(), { prefs } = state;
+  if (shownDay !== key(new Date(now))) { shownDay = key(new Date(now)); renderHabits(); render(); } // minuit est passé
   if (state.timer.endAt !== null && now >= state.timer.endAt) endPhase();
   const { timer } = state, time = shown(timer, now), part = progress(timer, now, lens()), style = state.mode === 'ambient' ? 'digits' : prefs.style;
   const pace = document.body.dataset.pace = timer.phase !== 'focus' ? 'break' : timer.endAt !== null && remaining(timer, now) <= 180000 ? 'end' : 'focus';
@@ -327,7 +336,7 @@ document.addEventListener('keydown', e => {
     if (e.key.toLowerCase() === 'c') { setClear(!state.clear); say(state.clear ? 'Mode épuré activé' : 'Mode épuré coupé'); return; }
     if (e.key.toLowerCase() === 'p' && !$('float').hidden) return $('float').click();
   }
-  if (e.key === ' ' && !e.target.closest('button') && !$('settings').open) { e.preventDefault(); $('toggle').click(); return; }
+  if (e.key === ' ' && !e.target.closest('button') && !document.querySelector('dialog[open]')) { e.preventDefault(); $('toggle').click(); return; }
   wake();
 });
 
@@ -662,12 +671,13 @@ async function syncNow() {
   renderAccount();
   try {
     const result = await sync(state, defaults(), {
+      keep: store,
       busy: () => !document.hidden && document.activeElement?.matches('input:not([type=checkbox], [type=range]), textarea, [contenteditable]'),
       apply(next, synced) {
         const changed = !same(next, shared(state));
         if (changed) { Object.assign(state, next); state.prefs = tidy(state.prefs); }
-        state.synced = synced;
-        try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { say('Impossible d’enregistrer sur cet appareil'); }
+        state.synced = synced; state.sent = null;
+        store();
         if (changed) refresh();
       },
     });
@@ -731,11 +741,11 @@ $('cheerRow').append(...['👏', '🔥', '💪', '☕'].map(kind => {
   return b;
 }));
 $('signIn').onclick = signIn;
-$('signOut').onclick = () => { signOut(); renderAccount(); group.load(); say('Déconnecté. Tes données restent sur cet appareil.'); };
+$('signOut').onclick = async () => { await Promise.race([syncNow(), new Promise(ok => setTimeout(ok, 4000))]); signOut(); renderAccount(); group.load(); say('Déconnecté. Tes données restent sur cet appareil.'); };
 $('deleteAccount').onclick = async () => {
   if (!confirm('Supprimer ton compte et tout ce qui est en ligne ? Tu quittes aussi ton groupe. Les données de cet appareil restent.')) return;
   try { await rpc('cocon_delete_me', {}); } catch (e) { console.warn('suppression', e.message); return say('La suppression a échoué. Réessaie avec internet.'); }
-  signOut(); state.synced = null; save();
+  signOut(); state.synced = state.sent = null; save();
   renderAccount(); group.load(); say('Compte supprimé');
 };
 $('syncNow').onclick = syncNow;
@@ -753,7 +763,6 @@ const CARDS = [
   ['Temps de pause', '#a3105f', '#c2417f', 'M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h2a2 2 0 0 1 0 5h-2M8 3v3M12 3v3'],
 ];
 const shortDate = d => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 
 function renderStats() {
   const member = viewed && group.member(viewed), today = new Date();
@@ -905,7 +914,8 @@ renderTasks();
 render();
 syncWakeLock();
 wake();
-setInterval(tick, 250);
+// Dans un worker : Chrome ralentit les minuteries d'un onglet caché, et la sonnerie arriverait en retard.
+new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 250)']))).onmessage = tick;
 if (pinned()) togglePop();
 document.querySelector('[data-tab=account]').hidden = document.querySelector('[data-tab=group]').hidden = $('openGroup').hidden = !CLIENT_ID;
 const returned = location.hash;
@@ -930,10 +940,11 @@ if (invited) {
 else state.room = null;
 navigator.storage?.persist?.();
 // Une mise à jour s'installe sans double rechargement : tout de suite au lancement, sinon quand l'app passe en arrière-plan.
+// Jamais pendant un minuteur : après un rechargement, le navigateur refuse la sonnerie jusqu'au prochain geste.
 const updating = navigator.serviceWorker?.controller, opened = performance.now();
 let stale = false;
 function swap() {
-  if (stale && !playing && !room && $('mini').hidden && !document.querySelector('dialog[open], :focus:is(input, textarea)') && (document.hidden || performance.now() - opened < 12000)) location.reload();
+  if (stale && !playing && !room && $('mini').hidden && !document.querySelector('dialog[open], :focus:is(input, textarea)') && (performance.now() - opened < 12000 || (document.hidden && !floating && state.timer.endAt === null))) location.reload();
 }
 navigator.serviceWorker?.addEventListener('controllerchange', () => { stale = !!updating; swap(); });
 document.addEventListener('visibilitychange', swap);

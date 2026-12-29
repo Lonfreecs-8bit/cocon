@@ -1,23 +1,17 @@
 // Écran du groupe. Les noms et textes viennent d'autres personnes : toujours textContent, jamais innerHTML.
 import { METRICS, board, weekly, onAir, connectGroup } from './group.js';
-import { duration, key } from './stats.js';
-import { doneThisWeek } from './habits.js';
+import { duration, plural, key } from './stats.js';
+import { doneThisWeek, el } from './habits.js';
 import { remaining } from './timer.js';
 import { session } from './account.js';
 
 const $ = id => document.getElementById(id);
-const el = (tag, props = {}, ...children) => {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-};
 export const readGroup = text => {
   const code = (text.match(/groupe=([a-z0-9]{6})\b/i)?.[1] ?? text.replace(/[^a-z0-9]/gi, '')).toUpperCase();
   return code.length === 6 ? code : null;
 };
 const spaced = code => `${code.slice(0, 3)}-${code.slice(3)}`;
 const ago = s => s < 90 ? 'à l’instant' : s < 5400 ? `il y a ${Math.round(s / 60)} min` : s < 129600 ? `il y a ${Math.round(s / 3600)} h` : `il y a ${Math.round(s / 86400)} jours`;
-const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 const show = { focus: duration, score: n => `${n} pts`, timers: n => plural(n, 'minuteur'), tasks: n => plural(n, 'tâche'), streak: n => plural(n, 'jour') };
 export function avatar(name, live) {
   const node = el('i', { textContent: [...name.trim()][0]?.toUpperCase() ?? '?', className: live ? `face ${live}` : 'face' });
@@ -25,7 +19,7 @@ export function avatar(name, live) {
   return node;
 }
 
-export function setupGroup(state, { save, say, pressed, openMember, openLogin, joinRoom, ready }) {
+export function setupGroup(state, { save, say, pressed, openMember, openLogin, joinRoom }) {
   const api = connectGroup(), view = { period: 'week', metric: 'focus' };
   let failed = false, loading = null, wrong = null;
   const members = () => api.now?.members ?? [];

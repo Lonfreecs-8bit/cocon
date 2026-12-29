@@ -1,7 +1,8 @@
 // Salons : messagerie temps réel de Supabase (présence + diffusion). Rien n'est enregistré côté serveur.
 // La clé est publique par nature. Le salon est protégé par son code, impossible à deviner.
 // shortcut: un invité malveillant pourrait se faire passer pour l'hôte ; passer à des comptes si les salons deviennent publics.
-const URL_ = 'wss://hqmmhiidbqtzolhxvazj.supabase.co/realtime/v1/websocket?vsn=2.0.0&apikey=sb_publishable_EyHt7B-2ml7FeD59lQEQLw_4dNR5Jyx';
+import { API, KEY } from './account.js';
+const URL_ = `${API.replace('https', 'wss')}/realtime/v1/websocket?vsn=2.0.0&apikey=${KEY}`;
 
 export const newCode = () => [...crypto.getRandomValues(new Uint8Array(12))].map(n => 'abcdefghjkmnpqrstuvwxyz23456789'[n % 31]).join('');
 export const readCode = text => text.trim().match(/(?:salon=|^)([a-z0-9]{12})$/)?.[1] ?? null;
@@ -16,7 +17,7 @@ export function readTimer(p) {
 
 export function connect(code, me, on) {
   const topic = `realtime:cocon-${code}`, id = crypto.randomUUID();
-  let ws, beat, timer, tries = 0, over = false, ref = 0, metas = {}, joined = false;
+  let ws, beat, silent, timer, tries = 0, over = false, ref = 0, metas = {}, joined = false;
   const push = (event, payload, to = topic) => {
     if (ws?.readyState === 1) ws.send(JSON.stringify([to === topic ? '1' : null, String(++ref), to, event, payload]));
   };
@@ -28,11 +29,17 @@ export function connect(code, me, on) {
   function open() {
     clearTimeout(timer);
     ws = new WebSocket(URL_);
+    silent = false;
     ws.onopen = () => {
       push('phx_join', { config: { broadcast: { ack: false, self: false }, presence: { enabled: true, key: id }, private: false } });
-      beat = setInterval(() => push('heartbeat', {}, 'phoenix'), 25000);
+      beat = setInterval(() => {
+        if (silent) { ws.onmessage = ws.onclose = null; ws.close(); return lost(); } // connexion morte : ne pas attendre que le navigateur s'en rende compte
+        silent = true;
+        push('heartbeat', {}, 'phoenix');
+      }, 25000);
     };
     ws.onmessage = ({ data }) => {
+      silent = false;
       if (typeof data !== 'string') return;
       const [, , to, event, payload] = JSON.parse(data);
       if (to !== topic) return;
@@ -59,14 +66,15 @@ export function connect(code, me, on) {
         if (t) on.timer(t);
       }
     };
-    ws.onclose = () => {
-      clearInterval(beat);
-      if (over) return;
-      joined = false; metas = {};
-      on.status(false);
-      on.people([]);
-      timer = setTimeout(open, Math.min(15000, 1000 * 2 ** tries++));
-    };
+    ws.onclose = lost;
+  }
+  function lost() {
+    clearInterval(beat);
+    if (over) return;
+    joined = false; metas = {};
+    on.status(false);
+    on.people([]);
+    timer = setTimeout(open, Math.min(15000, 1000 * 2 ** tries++));
   }
   open();
   return {

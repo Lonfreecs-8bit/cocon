@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { embed } from './links.js';
-import { readTimer, readCode, newCode } from './rooms.js';
+import { readTimer, readCode, newCode, connect } from './rooms.js';
 import { week, doneThisWeek } from './habits.js';
 const src = u => embed(u)?.src;
 assert.equal(src('https://open.spotify.com/intl-fr/playlist/37i9dQ?si=x'), 'https://open.spotify.com/embed/playlist/37i9dQ');
@@ -23,4 +23,16 @@ for (const bad of [null, {}, { phase: 'x', done: 0, left: 1 }, { phase: 'focus',
 const sunday = new Date(2026, 11, 27, 15);
 assert.equal(week(sunday)[0].getDate(), 21);
 assert.equal(doneThisWeek({ days: { '2026-12-20': true, '2026-12-21': true, '2026-12-27': true, '2026-12-28': true } }, sunday), 2);
+// Une connexion morte (aucune réponse) se rouvre au deuxième battement.
+const real = { setInterval, setTimeout };
+let opened = 0, beat, status = [];
+globalThis.setInterval = f => { beat = f; };
+globalThis.setTimeout = f => { f(); };
+globalThis.WebSocket = class { constructor() { opened++; this.readyState = 1; last = this; } send() {} close() {} };
+let last;
+const link = connect(code, {}, { status: up => status.push(up), people() {} });
+last.onopen(); beat(); last.onmessage({ data: '["1","1","phoenix","phx_reply",{}]' }); beat();
+assert.equal(opened, 1); beat();
+assert.equal(opened, 2); assert.deepEqual(status, [false]);
+link.leave(); Object.assign(globalThis, real);
 console.log('liens, salons, habitudes ok');
