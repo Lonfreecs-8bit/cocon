@@ -1,0 +1,119 @@
+* { box-sizing: border-box; margin: 0; }
+:root {
+  color-scheme: dark;
+  --panel: #0d1518f2;
+  --glass: #0000004d;
+  --line: #ffffff24;
+}
+[data-theme=aurore]  { --a: #0b1a20; --b: #12645f; --c: #3f8f62; --d: #1d2f5c; }
+[data-theme=braise]  { --a: #1c0f14; --b: #8c2f2b; --c: #b3622c; --d: #46203f; }
+[data-theme=lagon]   { --a: #071a2c; --b: #13628a; --c: #2b8a96; --d: #123a78; }
+[data-theme=foret]   { --a: #0d1710; --b: #2f5b35; --c: #6d7a33; --d: #17413d; }
+[data-theme=lavande] { --a: #18142b; --b: #5b4b96; --c: #9a5a8c; --d: #2c3c7c; }
+[data-theme=nuit]    { --a: #08090c; --b: #15181f; --c: #1f242d; --d: #0d1015; }
+
+html, body { height: 100%; overflow: hidden; }
+body {
+  background: var(--a, #0b1a20);
+  color: #fff;
+  font: 500 17px/1.4 ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  -webkit-user-select: none; user-select: none;
+}
+#bg, .swatch {
+  background:
+    radial-gradient(circle at 78% 82%, var(--c), transparent 48%),
+    radial-gradient(circle at 18% 88%, var(--b), transparent 52%),
+    radial-gradient(circle at 88% 12%, var(--d), transparent 50%),
+    var(--a);
+}
+#bg { position: fixed; inset: -20%; z-index: -1; }
+[data-mode=ambient] #bg { animation: drift 50s ease-in-out infinite alternate; }
+@keyframes drift { to { transform: translate(9%, -9%) rotate(12deg); } }
+@media (prefers-reduced-motion: reduce) { [data-mode=ambient] #bg { animation: none; } }
+
+button, input { font: inherit; color: inherit; min-height: 44px; border: 0; border-radius: 14px; }
+button {
+  background: var(--glass); padding: 0 18px; cursor: pointer; touch-action: manipulation;
+  transition: transform .12s ease-out, opacity .15s;
+}
+button:active { transform: scale(.97); }
+button:disabled { opacity: .5; cursor: default; transform: none; }
+button[aria-pressed=true] { background: #fff; color: #10181b; opacity: 1; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+main { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px 20px 90px; }
+#home, #timer { display: none; }
+[data-mode=home] #home, [data-mode=focus] #timer, [data-mode=ambient] #timer { display: block; }
+h1, #greeting { font-size: clamp(20px, 3vw, 28px); font-weight: 600; max-width: 24ch; margin: 0 auto 20px; overflow-wrap: anywhere; }
+#time, #clock { font-size: clamp(84px, 19vw, 190px); font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+#rounds { margin: 6px 0 24px; }
+#phases, #controls, #modes, nav > div { display: flex; gap: 8px; justify-content: center; }
+#toggle { background: #fff; color: #10181b; min-width: 150px; font-weight: 700; }
+#controls button { min-height: 54px; }
+
+[data-mode=ambient] #timer {
+  position: fixed; top: calc(20px + env(safe-area-inset-top)); right: calc(20px + env(safe-area-inset-right));
+  background: var(--glass); border-radius: 22px; padding: 14px 20px;
+}
+[data-mode=ambient] :is(h1, #phases, #rounds, #reset) { display: none; }
+[data-mode=ambient] #time { font-size: 56px; margin-bottom: 8px; }
+[data-mode=ambient] #toggle { background: var(--glass); color: #fff; min-height: 44px; }
+
+nav {
+  position: fixed; inset: auto 0 0; display: flex; justify-content: space-between; gap: 8px;
+  padding: 0 calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+}
+#modes { background: var(--glass); border-radius: 14px; gap: 0; }
+#modes button:not([aria-pressed=true]) { background: none; }
+
+/* Panneaux en haut : le clavier de l'iPad couvre le bas de l'écran. */
+dialog {
+  position: fixed; top: calc(20px + env(safe-area-inset-top)); bottom: auto; margin: 0;
+  width: min(380px, calc(100vw - 40px)); max-height: calc(100dvh - 40px - env(safe-area-inset-top));
+  overflow: auto; overscroll-behavior: contain;
+  background: var(--panel); color: #fff; border: 1px solid var(--line); border-radius: 22px; padding: 18px;
+}
+dialog::backdrop { background: #0003; }
+#tasks { left: 20px; right: auto; }
+#settings { right: 20px; left: auto; }
+dialog header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+h2 { font-size: 21px; }
+input { background: #ffffff17; padding: 0 12px; width: 100%; min-width: 0; -webkit-user-select: text; user-select: text; }
+input::placeholder { color: #ffffffa6; }
+#list { list-style: none; padding: 0; }
+#list li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+#list label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; overflow-wrap: anywhere; cursor: pointer; }
+#list input { width: 24px; min-height: 24px; height: 24px; flex: none; accent-color: #fff; }
+#list span { min-width: 0; }
+#list :checked + span { text-decoration: line-through; opacity: .65; }
+#list button { background: none; padding: 0 8px; }
+#add { display: flex; gap: 8px; margin-top: 14px; }
+#settings label { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
+#settings label input { width: 170px; }
+#settings fieldset input { width: 90px; }
+fieldset { border: 0; padding: 0; margin-top: 18px; min-width: 0; }
+legend { font-weight: 700; padding: 0; margin-bottom: 10px; }
+#themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.swatch { height: 74px; padding: 0 6px 8px; display: flex; align-items: end; justify-content: center; }
+.swatch[aria-pressed=true] {
+  color: #fff; box-shadow: inset 0 0 0 3px #fff;
+  background:
+    radial-gradient(circle at 78% 82%, var(--c), transparent 48%),
+    radial-gradient(circle at 18% 88%, var(--b), transparent 52%), var(--a);
+}
+#status { position: fixed; top: calc(24px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: var(--panel); border-radius: 14px; padding: 10px 18px; }
+#status:empty { display: none; }
+
+@media (max-width: 700px) {
+  nav { flex-wrap: wrap; }
+  #modes { order: -1; width: 100%; }
+  #modes button { flex: 1; }
+  main { padding-bottom: 150px; }
+  #phases button { padding: 0 11px; font-size: 16px; white-space: nowrap; }
+}
+@media (max-height: 480px) {
+  h1 { margin-bottom: 8px; }
+  #time, #clock { font-size: 72px; }
+  #rounds { margin: 0 0 8px; }
+  main { padding-top: 8px; padding-bottom: 72px; }
+}

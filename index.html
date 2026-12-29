@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cocon</title>
+<meta name="theme-color" content="#0b1a20">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="focus" data-theme="aurore">
+<div id="bg"></div>
+
+<main>
+  <section id="home">
+    <p id="greeting"></p>
+    <p id="clock"></p>
+  </section>
+  <section id="timer">
+    <h1 id="goal"></h1>
+    <div id="phases" role="group" aria-label="Phase">
+      <button data-phase="focus">Focus</button>
+      <button data-phase="short">Pause courte</button>
+      <button data-phase="long">Pause longue</button>
+    </div>
+    <p id="time" role="timer"></p>
+    <p id="rounds"></p>
+    <div id="controls">
+      <button id="toggle">Démarrer</button>
+      <button id="reset">Recommencer</button>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button id="openTasks">Tâches</button>
+  <div id="modes" role="group" aria-label="Mode">
+    <button data-mode="home">Accueil</button>
+    <button data-mode="focus">Focus</button>
+    <button data-mode="ambient">Ambiance</button>
+  </div>
+  <div>
+    <button id="fullscreen">Plein écran</button>
+    <button id="openSettings">Réglages</button>
+  </div>
+</nav>
+
+<dialog id="tasks" aria-labelledby="tasksTitle">
+  <header><h2 id="tasksTitle">Tâches</h2><button data-close>Fermer</button></header>
+  <ul id="list"></ul>
+  <form id="add">
+    <input id="newTask" aria-label="Nouvelle tâche" placeholder="Nouvelle tâche" maxlength="200" autocomplete="off" required>
+    <button>Ajouter</button>
+  </form>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <header><h2 id="settingsTitle">Réglages</h2><button data-close>Fermer</button></header>
+  <label>Ton prénom <input id="name" maxlength="40" autocomplete="off"></label>
+  <fieldset>
+    <legend>Durées en minutes</legend>
+    <label>Focus <input id="focus" type="number" inputmode="numeric" min="1" max="180"></label>
+    <label>Pause courte <input id="short" type="number" inputmode="numeric" min="1" max="180"></label>
+    <label>Pause longue <input id="long" type="number" inputmode="numeric" min="1" max="180"></label>
+  </fieldset>
+  <fieldset>
+    <legend>Fond</legend>
+    <div id="themes"></div>
+  </fieldset>
+</dialog>
+
+<p id="status" role="status"></p>
+<script type="module" src="app.js"></script>
+</body>
+</html>
