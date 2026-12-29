@@ -24,9 +24,17 @@ export function write(el, text, flip) {
     const old = el.children[i];
     if (old?.textContent === char) return;
     const card = document.createElement('b');
-    card.textContent = char;
+    card.innerHTML = '<span></span>';
+    card.firstChild.textContent = char;
     if (char === ':') card.className = 'colon';
-    if (old) { card.dataset.old = old.textContent; old.replaceWith(card); } else el.append(card);
+    if (!old) { el.append(card); return; }
+    const flap = document.createElement('i');
+    card.dataset.old = flap.dataset.old = old.textContent;
+    flap.dataset.new = char;
+    card.classList.add('turn');
+    card.append(flap);
+    card.onanimationend = e => { if (e.animationName === 'land') { card.classList.remove('turn'); flap.remove(); } };
+    old.replaceWith(card);
   });
 }
 

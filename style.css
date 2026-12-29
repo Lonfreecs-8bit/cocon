@@ -332,11 +332,24 @@ body:not([data-mode=ambient]):is([data-style=pie], [data-style=bar], [data-style
 .flip b::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - .5px); height: max(1px, .018em); background: var(--slit); }
 .flip .colon { width: .34em; background: none; color: inherit; }
 .flip .colon::after { display: none; }
-.flip b[data-old]::before { content: attr(data-old); position: absolute; inset: 0; padding: inherit; border-radius: inherit; background: var(--card); clip-path: inset(0 0 50% 0); transform-origin: 50% 50%; backface-visibility: hidden; animation: flap .32s cubic-bezier(.4, 0, 1, 1) forwards; }
-@keyframes flap { to { transform: rotateX(-90deg); } }
+/* Le haut de l'ancien chiffre tombe, puis le bas du nouveau se rabat. Sans animation, seul le nouveau chiffre se voit. */
+.flip .turn span { display: block; animation: top-only .5s; }
+.flip .turn::before, .flip .turn i::before, .flip .turn i::after { content: attr(data-old); position: absolute; inset: 0; padding: inherit; border-radius: inherit; visibility: hidden; }
+.flip .turn::before { clip-path: inset(50% 0 0 0); animation: shown .5s; }
+.flip .turn i { position: absolute; inset: 0; padding: inherit; border-radius: inherit; font-style: normal; perspective: 3em; }
+.flip .turn i::before { background: var(--flap, var(--card)); clip-path: inset(0 0 50% 0); animation: fall .25s cubic-bezier(.4, 0, 1, 1); }
+.flip .turn i::after { content: attr(data-new); background: var(--flap, var(--card)); clip-path: inset(50% 0 0 0); animation: land .25s .25s cubic-bezier(0, 0, .3, 1); }
+/* Verre transparent : le nouveau haut attend que l'ancien soit tombé, et l'ancien bas part au même moment. */
+[data-flip=verre] .flip .turn span, [data-flip=verre].flip .turn span { animation-name: top-only, late; }
+[data-flip=verre] .flip .turn::before, [data-flip=verre].flip .turn::before { animation-duration: .25s; }
+@keyframes late { 0%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }
+@keyframes top-only { from, to { clip-path: inset(0 0 50% 0); } }
+@keyframes shown { from, to { visibility: visible; } }
+@keyframes fall { from { visibility: visible; } to { visibility: visible; transform: rotateX(-90deg); } }
+@keyframes land { from { visibility: visible; transform: rotateX(90deg); } to { visibility: visible; transform: none; } }
 body, [data-flip=nuit] { --card: #17171f; --print: #fff; --slit: #00000080; }
 [data-flip=craie] { --card: #f5f2ea; --print: #17161c; --slit: #00000024; }
-[data-flip=verre] { --card: #ffffff2b; --print: #fff; --slit: #0000003d; }
+[data-flip=verre] { --flap: none; --card: #ffffff2b; --print: #fff; --slit: #0000003d; }
 [data-flip=prune] { --card: #3c1d63; --print: #eadcff; --slit: #0000005c; }
 [data-flip=sapin] { --card: #17402f; --print: #dff5dc; --slit: #0000005c; }
 [data-flip=corail] { --card: #d9523f; --print: #fff; --slit: #0000003d; }
@@ -629,7 +642,8 @@ form.line { padding: 16px 22px; }
   .tile:not(.on):hover { background: #28344a; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .flip b::before, .bg, #fireflies i, .running #rounds .now, #list li.new, #panes > section { animation: none !important; }
+  /* Le clapet reste animé : c'est un style choisi exprès dans les réglages. */
+  .bg, #fireflies i, .running #rounds .now, #list li.new, #panes > section { animation: none !important; }
   #time { transition: none; }
   .pop, .clear #time, #timer .chrome, #time, #goal.leaving { transform: none !important; }
   #settings, .indicator, #modes::before { transition-duration: .01s !important; }
