@@ -53,7 +53,8 @@ export function connect(code, me, on) {
           if (!metas[k].length) delete metas[k];
         }
         on.people(people());
-      } else if (event === 'broadcast' && payload.event === 'timer' && people().some(p => p.host && p.key === payload.payload?.from)) {
+      } else if (event === 'broadcast' && payload.event === 'ask') on.ask();
+      else if (event === 'broadcast' && payload.event === 'timer' && people().some(p => p.host && p.key === payload.payload?.from)) {
         const t = readTimer(payload.payload);
         if (t) on.timer(t);
       }
@@ -70,7 +71,7 @@ export function connect(code, me, on) {
   open();
   return {
     timer: t => push('broadcast', { type: 'broadcast', event: 'timer', payload: { ...t, from: id } }),
-    rename: name => { me = { ...me, name }; track(); },
+    ask: () => push('broadcast', { type: 'broadcast', event: 'ask', payload: {} }),
     wake: () => { if (!over && ws.readyState > 1) { tries = 0; open(); } },
     leave: () => { over = true; clearTimeout(timer); clearInterval(beat); ws.close(); },
   };

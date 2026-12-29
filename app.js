@@ -428,8 +428,8 @@ $('keepMusic').onclick = () => {
 };
 
 // Salons : l'hôte pilote, les autres suivent. Si l'hôte part, chacun reprend la main.
-let room = null, people = [], online = false;
-function following() { return !!room && !state.room.host && people.some(p => p.host); }
+let room = null, people = [], online = false, host = null, grace;
+function following() { return !!room && !state.room.host && !!host; }
 function shareTimer() {
   if (!room || !state.room.host) return;
   const { phase, done, endAt } = state.timer;
@@ -453,18 +453,25 @@ function enterRoom(info) {
     people(list) {
       const grew = list.length > people.length;
       people = list;
-      const host = list.find(p => p.host);
-      if (host && !state.room.host) state.room.name = host.room;
+      const now = list.find(p => p.host);
+      clearTimeout(grace);
+      if (now) {
+        if (now.key !== host?.key && !state.room.host) room.ask(); // un hôte qui arrive ou revient : on se recale
+        host = now;
+        if (!state.room.host) state.room.name = host.room;
+      } else if (host) grace = setTimeout(() => { host = null; renderRoom(); render(); }, 6000); // coupure brève : on ne lâche pas tout de suite
       if (grew) shareTimer(); // le nouveau venu reçoit l'état du minuteur
       renderRoom(); render();
     },
     timer: followTimer,
+    ask: shareTimer,
   });
   renderRoom();
 }
 function leaveRoom() {
   room?.leave();
-  room = null; people = []; online = false; state.room = null;
+  clearTimeout(grace);
+  room = null; people = []; online = false; host = null; state.room = null;
   save(); renderRoom(); render();
 }
 const roomLink = () => `${location.origin}${location.pathname}#salon=${state.room.code}`;
@@ -479,7 +486,7 @@ function renderRoom() {
   $('lobby').hidden = inside;
   $('inRoom').hidden = $('roomPill').hidden = !inside;
   if (!inside) return;
-  const name = state.room.name || 'Salon', host = people.find(p => p.host);
+  const name = state.room.name || 'Salon';
   $('roomTitle').textContent = name;
   $('roomState').textContent = !online ? 'Connexion en cours…' : state.room.host ? 'Tu es l’hôte : ton minuteur est celui de tout le monde.'
     : host ? `${host.name} pilote le minuteur.` : 'L’hôte n’est pas là. Tu gardes la main sur ton minuteur.';
