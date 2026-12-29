@@ -1,6 +1,7 @@
 // Apparence du temps : styles de minuteur, polices et compteurs de sessions.
 export const STYLES = { digits: 'Classique', flip: 'Horloge à clapets', bar: 'Barre', gauge: 'Jauge', matrix: 'Points', pie: 'Camembert' };
-export const FONTS = { gras: 'Gras', leger: 'Léger', doux: 'Doux', bulle: 'Bulle', minleger: 'Minimal léger', minimal: 'Minimal', serif: 'Serif', fin: 'Serif étroit', sport: 'Sport', large: 'Extra large', digital: 'Digital', main: 'Manuscrit' };
+// « gras » est la police d'origine : ce nom reste pour les réglages déjà enregistrés.
+export const FONTS = { gras: 'Cocon Évasée', archivo: 'Gras', leger: 'Léger', doux: 'Doux', bulle: 'Bulle', minleger: 'Minimal léger', minimal: 'Minimal', serif: 'Serif', fin: 'Serif étroit', sport: 'Sport', large: 'Extra large', digital: 'Digital', main: 'Manuscrit' };
 export const FLIPS = { nuit: 'Nuit', craie: 'Craie', verre: 'Verre', prune: 'Prune', sapin: 'Sapin', corail: 'Corail' };
 export const SIZES = { small: 'Petit', regular: 'Normal', huge: 'Très grand' };
 const four = e => [e, e, e, e];

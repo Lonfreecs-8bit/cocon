@@ -1,7 +1,7 @@
 // Changer ce numéro à chaque mise à jour des fichiers.
-const CACHE = 'cocon-v11';
+const CACHE = 'cocon-v12';
 const PHOTOS = 'cocon-fonds'; // les photos ne sont gardées qu'une fois vues, et survivent aux mises à jour
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'timer.js', 'stats.js', 'sounds.js', 'links.js', 'rooms.js', 'habits.js', 'merge.js', 'account.js', 'group.js', 'groupview.js', 'face.js', 'themes.js', 'music.js', 'paper.js', 'polices/doux.woff2', 'polices/bulle.woff2', 'polices/serif.woff2', 'polices/fin.woff2', 'polices/sport.woff2', 'polices/large.woff2', 'polices/digital.woff2', 'polices/main.woff2', 'clock.woff2', 'display.woff2', 'text.woff2', 'collines.svg', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'timer.js', 'stats.js', 'sounds.js', 'links.js', 'rooms.js', 'habits.js', 'merge.js', 'account.js', 'group.js', 'groupview.js', 'face.js', 'themes.js', 'music.js', 'paper.js', 'polices/doux.woff2', 'polices/bulle.woff2', 'polices/serif.woff2', 'polices/fin.woff2', 'polices/sport.woff2', 'polices/large.woff2', 'polices/digital.woff2', 'polices/main.woff2', 'clock.woff2', 'cocon-evasee.woff2', 'text.woff2', 'collines.svg', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 // Le préfixe compte : tous tes sites github.io partagent les mêmes caches.

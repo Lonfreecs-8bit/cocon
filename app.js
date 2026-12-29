@@ -127,11 +127,13 @@ function tick() {
   const now = Date.now(), { prefs } = state;
   if (state.timer.endAt !== null && now >= state.timer.endAt) endPhase();
   const { timer } = state, time = shown(timer, now), part = progress(timer, now, lens()), style = state.mode === 'ambient' ? 'digits' : prefs.style;
+  const pace = document.body.dataset.pace = timer.phase !== 'focus' ? 'break' : timer.endAt !== null && remaining(timer, now) <= 180000 ? 'end' : 'focus';
   write($('time'), time, style === 'flip');
   dial($('dial'), style, part);
   $('meter').firstElementChild.style.transform = `scaleX(${part})`;
   if (floating) {
     floating.document.getElementById('t').textContent = time;
+    floating.document.getElementById('t').style.fontWeight = { focus: 900, end: 700, break: 500 }[pace];
     floating.document.getElementById('p').textContent = prefs.pipTask && timer.phase === 'focus' && task()?.text || label(timer.phase);
     floating.document.getElementById('b').textContent = timer.endAt === null ? 'Démarrer' : 'Pause';
     floating.document.getElementById('b').disabled = following();
@@ -349,9 +351,9 @@ $('float').onclick = async () => {
   try { floating = await documentPictureInPicture.requestWindow({ width: 320, height: 200 }); }
   catch { return say('Le navigateur a refusé la fenêtre flottante'); }
   floating.document.body.innerHTML = `<style>
-    @font-face { font-family: Clock; src: url(${new URL('clock.woff2', location.href)}); font-weight: 100 900; font-stretch: 62% 125%; }
+    @font-face { font-family: Clock; src: url(${new URL('cocon-evasee.woff2', location.href)}); font-weight: 500 900; }
     body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; gap: 1vh; background: linear-gradient(150deg, #100f1c 30%, #5b14ad 75%, #d4604f); color: #fff; font: 600 max(12px, 7vh) system-ui, sans-serif; }
-    #t { font: 720 min(36vh, 21vw)/1 Clock, sans-serif; font-stretch: 125%; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+    #t { font: 900 min(36vh, 24vw)/1 Clock, sans-serif; transition: font-weight .8s ease; }
     button { font: inherit; color: inherit; background: #0000004d; border: 0; border-radius: 10px; padding: 1.5vh 5vw; margin-top: 3vh; cursor: pointer; } button:disabled { opacity: .5; }
   </style><span id="p"></span><span id="t"></span><button id="b"></button>`;
   floating.document.getElementById('b').onclick = () => $('toggle').click();
