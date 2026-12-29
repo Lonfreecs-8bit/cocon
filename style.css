@@ -1,7 +1,7 @@
 * { box-sizing: border-box; margin: 0; }
 :root {
   color-scheme: dark;
-  --panel: #0d1518f2;
+  --panel: #0d1518;
   --glass: #0000004d;
   --line: #ffffff24;
 }
@@ -75,7 +75,8 @@ dialog {
 }
 dialog::backdrop { background: #0003; }
 #tasks { left: 20px; right: auto; }
-#settings { right: 20px; left: auto; }
+#settings, #stats { right: 20px; left: auto; }
+#stats { width: min(560px, calc(100vw - 40px)); }
 dialog header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 h2 { font-size: 21px; }
 input { background: #ffffff17; padding: 0 12px; width: 100%; min-width: 0; -webkit-user-select: text; user-select: text; }
@@ -104,11 +105,48 @@ legend { font-weight: 700; padding: 0; margin-bottom: 10px; }
 #status { position: fixed; top: calc(24px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: var(--panel); border-radius: 14px; padding: 10px 18px; }
 #status:empty { display: none; }
 
+.segmented { display: flex; background: #ffffff12; border-radius: 14px; }
+.segmented button { flex: 1; background: none; padding: 0 10px; font-size: 15px; white-space: nowrap; }
+.segmented button[aria-pressed=true] { background: #fff; }
+#cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+.card { position: relative; border-radius: 18px; padding: 14px; min-height: 112px; background: linear-gradient(45deg, var(--from), var(--to)); }
+.card svg { position: absolute; top: 14px; right: 14px; width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.card h3 { font-size: 15px; font-weight: 600; padding-right: 26px; }
+.card strong { display: block; font-size: 27px; line-height: 1.25; }
+.card small { font-size: 14px; }
+#stats section { border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 10px; }
+#stats section h3 { font-size: 17px; margin-bottom: 12px; }
+#calendarOptions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+#calendar { display: grid; grid-template-rows: repeat(7, auto); grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; }
+#calendar i { aspect-ratio: 1; border-radius: 22%; }
+[data-level="0"] { background: #ffffff14; }
+[data-level="1"] { background: #1d5a4c; }
+[data-level="2"] { background: #2b8567; }
+[data-level="3"] { background: #48b588; }
+[data-level="4"] { background: #8ce8bd; }
+#calendarFoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 12px; font-size: 14px; }
+#legend { display: flex; align-items: center; gap: 4px; }
+#legend i { width: 13px; height: 13px; border-radius: 3px; }
+#trend svg { display: block; width: 100%; overflow: visible; }
+#trend text { fill: #ffffffc4; font-size: 13px; }
+#trend .axis { stroke: #ffffff2e; }
+#trend .area { fill: #48b58833; }
+#trend .line { fill: none; stroke: #48b588; stroke-width: 2; stroke-linejoin: round; }
+#trend circle { fill: #48b588; stroke: #0d1518; stroke-width: 2; }
+#trend .hit { fill: transparent; }
+#trendInfo { font-size: 14px; margin-top: 10px; }
+
+@media (max-width: 480px) {
+  #fullscreen { display: none; }
+  .segmented { flex-wrap: wrap; }
+  #periods button { flex: 1 0 24%; }
+}
 @media (max-width: 700px) {
   nav { flex-wrap: wrap; }
   #modes { order: -1; width: 100%; }
   #modes button { flex: 1; }
   main { padding-bottom: 150px; }
+  nav > div:not(#modes) button { padding: 0 14px; }
   #phases button { padding: 0 11px; font-size: 16px; white-space: nowrap; }
 }
 @media (max-height: 480px) {

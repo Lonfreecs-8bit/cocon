@@ -2,6 +2,8 @@
 export const PHASES = ['focus', 'short', 'long'];
 export const ready = (phase, done, cfg) => ({ phase, done, endAt: null, left: cfg[phase] * 60000 });
 export const remaining = (t, now) => Math.max(0, t.endAt === null ? t.left : t.endAt - now);
+// Temps écoulé depuis le dernier démarrage (left ne bouge pas pendant que le minuteur tourne).
+export const elapsed = (t, now) => t.endAt === null ? 0 : t.left - remaining(t, now);
 export const start = (t, now) => ({ ...t, endAt: now + t.left });
 export const pause = (t, now) => ({ ...t, left: remaining(t, now), endAt: null });
 export function finish(t, cfg) {
