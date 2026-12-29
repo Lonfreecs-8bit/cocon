@@ -359,6 +359,8 @@ kbd { flex: none; font: 600 12px/22px Text, sans-serif; min-width: 24px; text-al
 #signIn svg { width: 20px; height: 20px; }
 #signedOut p { padding-bottom: 14px; font-size: 14px; }
 #signedIn .line { padding: 14px 0; }
+#deleteAccount { margin-bottom: 14px; }
+:is(#account, #login) a { color: inherit; display: inline-block; padding: 12px 0; }
 
 #signedOut .primary { margin: 14px 0; }
 

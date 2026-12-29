@@ -1,8 +1,8 @@
 // Connexion Google et sauvegarde en ligne (Supabase). La clé est publique ; la base ne laisse chacun lire que sa propre ligne.
 import { mergeState, shared, same } from './merge.js';
 
-// Identifiant public de l'app chez Google. Vide : l'onglet Compte reste masqué.
-export const CLIENT_ID = '';
+// Identifiant public de l'app chez Google. Vide : le compte et le groupe sont masqués.
+export const CLIENT_ID = '613850792980-b3c7gto6qlj9v95tj6kth5suv2ddlvf4.apps.googleusercontent.com';
 const API = 'https://hqmmhiidbqtzolhxvazj.supabase.co', KEY = 'sb_publishable_EyHt7B-2ml7FeD59lQEQLw_4dNR5Jyx';
 const SESSION = 'cocon-session', PENDING = 'cocon-connexion';
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };

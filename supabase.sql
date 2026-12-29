@@ -162,3 +162,13 @@ revoke execute on function public.cocon_group_leave(uuid), public.cocon_group_cr
   public.cocon_group_publish(text,jsonb,jsonb,jsonb), public.cocon_group_cheer(uuid,text), public.cocon_group_view(timestamptz) from public, anon;
 grant execute on function public.cocon_group_leave(uuid), public.cocon_group_create(text,text), public.cocon_group_join(text,text), public.cocon_group_edit(text,integer,boolean),
   public.cocon_group_publish(text,jsonb,jsonb,jsonb), public.cocon_group_cheer(uuid,text), public.cocon_group_view(timestamptz) to authenticated;
+
+-- Chacun ne peut supprimer que son propre compte ; le reste part en cascade.
+create function public.cocon_delete_me() returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'connexion requise' using errcode = '42501'; end if;
+  perform public.cocon_group_leave();
+  delete from auth.users where id = auth.uid();
+end $$;
+revoke execute on function public.cocon_delete_me() from public, anon;
+grant execute on function public.cocon_delete_me() to authenticated;

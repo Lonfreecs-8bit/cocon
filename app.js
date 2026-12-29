@@ -3,7 +3,7 @@ import { log, dayOf, streaks, summary, span, trend, duration, addDays, key } fro
 import { embed } from './links.js';
 import { connect, newCode, readCode } from './rooms.js';
 import { setupHabits } from './habits.js';
-import { CLIENT_ID, session, signIn, finishSignIn, signOut, sync } from './account.js';
+import { CLIENT_ID, rpc, session, signIn, finishSignIn, signOut, sync } from './account.js';
 import { setupGroup, readGroup, avatar } from './groupview.js';
 import { daysOf } from './group.js';
 import { same, shared } from './merge.js';
@@ -622,6 +622,12 @@ $('cheerRow').append(...['👏', '🔥', '💪', '☕'].map(kind => {
 }));
 $('signIn').onclick = signIn;
 $('signOut').onclick = () => { signOut(); renderAccount(); group.load(); say('Déconnecté. Tes données restent sur cet appareil.'); };
+$('deleteAccount').onclick = async () => {
+  if (!confirm('Supprimer ton compte et tout ce qui est en ligne ? Tu quittes aussi ton groupe. Les données de cet appareil restent.')) return;
+  try { await rpc('cocon_delete_me', {}); } catch (e) { console.warn('suppression', e.message); return say('La suppression a échoué. Réessaie avec internet.'); }
+  signOut(); state.synced = null; save();
+  renderAccount(); group.load(); say('Compte supprimé');
+};
 $('syncNow').onclick = syncNow;
 addEventListener('online', () => syncNow());
 setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
