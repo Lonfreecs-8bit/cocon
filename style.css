@@ -176,7 +176,7 @@ input[type=checkbox]:not(.switch):checked::after { opacity: 1; transform: rotate
 #hint { position: fixed; left: 0; right: 0; bottom: 44px; text-align: center; font-size: 14px; opacity: 0; pointer-events: none; }
 .clear #hint { animation: hint 4.5s both; }
 @keyframes hint { 0%, 100% { opacity: 0; } 15%, 75% { opacity: .85; } }
-#status { position: fixed; z-index: 2; top: calc(44px + env(safe-area-inset-top)); left: 50%; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 11px 20px; font-weight: 600; opacity: 0; visibility: hidden; transform: translate(-50%, -10px); transition: opacity .25s, transform .3s var(--out), visibility 0s .3s; }
+#status { position: fixed; inset: calc(44px + env(safe-area-inset-top)) auto auto 50%; margin: 0; color: #fff; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 11px 20px; font-weight: 600; opacity: 0; visibility: hidden; transform: translate(-50%, -10px); transition: opacity .25s, transform .3s var(--out), visibility 0s .3s; }
 #status.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity .25s, transform .3s var(--out), visibility 0s; }
 
 /* Réglages : grand tiroir à droite */

@@ -47,6 +47,8 @@ function load() {
 const state = load();
 
 function say(text) {
+  if ($('status').matches(':popover-open')) $('status').hidePopover();
+  $('status').showPopover(); // repasse au-dessus des fenêtres ouvertes
   $('status').textContent = text;
   $('status').classList.add('show');
   clearTimeout(say.id);

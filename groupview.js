@@ -27,7 +27,7 @@ export function avatar(name, live) {
 
 export function setupGroup(state, { save, say, pressed, openMember, openLogin, joinRoom, ready }) {
   const api = connectGroup(), view = { period: 'week', metric: 'focus' };
-  let failed = false, loading = null;
+  let failed = false, loading = null, wrong = null;
   const members = () => api.now?.members ?? [];
 
   function status(m, now) {
@@ -183,13 +183,15 @@ export function setupGroup(state, { save, say, pressed, openMember, openLogin, j
   };
   $('groupJoin').onsubmit = e => {
     e.preventDefault();
-    const code = readGroup($('joinCode').value);
+    const code = readGroup($('joinCode').value), unknown = `Aucun groupe n’a le code ${code && spaced(code)}. Vérifie-le chez ton ami.`;
     if (!code) return say('Le code fait 6 lettres ou chiffres');
+    if (code === wrong) return say(unknown); // renvoyer le même mauvais code userait les 10 essais
     const me = named();
     if (me) enter(async () => {
       const answer = await api.join(code, me);
       if (answer === 'ok') return true;
-      say({ inconnu: 'Aucun groupe n’a ce code', complet: 'Ce groupe est complet (20 personnes)', attends: 'Trop d’essais. Attends 10 minutes.' }[answer]);
+      if (answer === 'inconnu') wrong = code;
+      say({ inconnu: unknown, complet: 'Ce groupe est complet (20 personnes)', attends: 'Trop d’essais. Attends 10 minutes.' }[answer]);
     });
   };
   $('invite').onclick = async () => {
