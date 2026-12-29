@@ -1,10 +1,23 @@
 import { PHASES, ready, start, pause, remaining, elapsed, finish, format, minutes } from './timer.js';
 import { log, dayOf, streaks, summary, span, trend, duration, addDays, key } from './stats.js';
+import { SOUNDS, context, play, chime } from './sounds.js';
 
 const $ = id => document.getElementById(id);
+const all = selector => document.querySelectorAll(selector);
+const icon = id => `<svg aria-hidden="true"><use href="#i-${id}"/></svg>`;
 const KEY = 'cocon';
-const THEMES = { aurore: 'Aurore', braise: 'Braise', lagon: 'Lagon', foret: 'Forêt', lavande: 'Lavande', nuit: 'Nuit' };
+const THEMES = {
+  crepuscule: 'Crépuscule', aurore: 'Aurore', lagon: 'Lagon', braise: 'Braise', lavande: 'Lavande', foret: 'Forêt',
+  peche: 'Pêche', nuit: 'Nuit', collines: 'Collines',
+};
 const LABELS = { focus: 'Focus', short: 'Pause courte', long: 'Pause longue' };
+const MODES = { ambient: 'Ambiance', home: 'Accueil', focus: 'Focus' };
+const QUOTES = [
+  'Une seule chose à la fois', 'Commence petit, mais commence', 'Le téléphone peut attendre', 'Avance, même lentement',
+  'Fait vaut mieux que parfait', 'Ton futur toi te dit merci', 'Respire, puis reprends', 'Vingt-cinq minutes, rien de plus',
+  'La régularité bat l’intensité', 'Tu as déjà fait plus dur', 'Un pas suffit pour démarrer', 'Le calme aussi, ça se travaille',
+  'Reviens à ce qui compte', 'Se reposer fait partie du travail',
+];
 
 function load() {
   let saved = {};
@@ -15,7 +28,9 @@ function load() {
     long: minutes(saved.cfg?.long, 15),
   };
   return {
-    name: '', mode: 'focus', theme: 'aurore', tasks: [], days: {}, timer: ready('focus', 0, cfg),
+    name: '', mode: 'focus', tasks: [], days: {}, note: '', clear: true, sounds: {},
+    themes: { home: 'crepuscule', focus: 'crepuscule', ambient: 'collines' },
+    timer: ready('focus', 0, cfg),
     ...saved, cfg,
   };
 }
@@ -23,32 +38,13 @@ const state = load();
 
 function say(text) {
   $('status').textContent = text;
+  $('status').classList.add('show');
   clearTimeout(say.id);
-  say.id = setTimeout(() => { $('status').textContent = ''; }, 6000);
+  say.id = setTimeout(() => $('status').classList.remove('show'), 5000);
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch { say('Impossible d’enregistrer sur cet appareil'); }
-}
-
-let audio;
-function unlockAudio() { // iOS n'autorise le son qu'après un geste
-  audio ??= new AudioContext();
-  audio.resume();
-}
-function chime() {
-  if (!audio) return;
-  audio.resume();
-  [523, 659, 784, 1047].forEach((freq, i) => {
-    const at = audio.currentTime + i * 0.35;
-    const osc = audio.createOscillator(), gain = audio.createGain();
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.25, at);
-    gain.gain.exponentialRampToValueAtTime(0.001, at + 1.2);
-    osc.connect(gain).connect(audio.destination);
-    osc.start(at);
-    osc.stop(at + 1.2);
-  });
 }
 
 let lock;
@@ -72,6 +68,7 @@ function setTimer(timer) {
   save();
   render();
   syncWakeLock();
+  wake();
 }
 
 function tick() {
@@ -87,78 +84,240 @@ function tick() {
   $('time').textContent = time;
   document.title = state.timer.endAt === null ? 'Cocon' : `${time} · ${LABELS[state.timer.phase]}`;
   const date = new Date(now);
-  $('clock').textContent = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const hello = date.getHours() >= 18 || date.getHours() < 5 ? 'Bonsoir' : 'Bonjour';
-  $('greeting').textContent = state.name ? `${hello} ${state.name}` : hello;
+  const clock = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  $('clock').textContent = clock;
+  $('preview').firstElementChild.textContent = clock;
+  $('hello').textContent = date.getHours() >= 18 || date.getHours() < 5 ? 'Bonsoir' : 'Bonjour';
 }
 
-function pressed(selector, key, value) {
-  document.querySelectorAll(selector).forEach(b => b.setAttribute('aria-pressed', b.dataset[key] === value));
+// Pastille qui glisse derrière l'option choisie.
+function slide(group) {
+  const on = group.querySelector('[aria-pressed=true]');
+  if (!on?.offsetWidth) return;
+  let dot = group.querySelector('.indicator');
+  if (!dot) {
+    dot = document.createElement('span');
+    dot.className = 'indicator';
+    group.prepend(dot);
+  }
+  dot.style.width = `${on.offsetWidth}px`;
+  dot.style.height = `${on.offsetHeight}px`;
+  dot.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+}
+function pressed(selector, name, value) {
+  all(selector).forEach(b => b.setAttribute('aria-pressed', b.dataset[name] === value));
+  const group = document.querySelector(selector)?.closest('.segmented');
+  if (group) slide(group);
+}
+
+// Deux calques de fond en fondu enchaîné.
+let shown;
+function renderTheme() {
+  const theme = THEMES[state.themes[state.mode]] ? state.themes[state.mode] : 'crepuscule';
+  if (theme === shown) return;
+  const [a, b] = all('.bg'), next = a.classList.contains('show') ? b : a;
+  next.dataset.theme = theme;
+  next.classList.add('show');
+  (next === a ? b : a).classList.remove('show');
+  shown = document.body.dataset.shown = theme;
 }
 
 function render() {
-  const { timer, tasks } = state;
+  const { timer, tasks, mode } = state;
   const running = timer.endAt !== null;
-  document.body.dataset.mode = state.mode;
-  document.body.dataset.theme = state.theme;
-  pressed('#modes button', 'mode', state.mode);
+  document.body.dataset.mode = mode;
+  document.body.classList.toggle('running', running);
+  renderTheme();
+  pressed('#modes button', 'mode', mode);
+  $('modeName').textContent = MODES[mode];
   pressed('#phases button', 'phase', timer.phase);
-  pressed('#themes button', 'theme', state.theme);
-  document.querySelectorAll('#phases button').forEach(b => { b.disabled = running; });
-  $('toggle').textContent = running ? 'Mettre en pause' : timer.left < state.cfg[timer.phase] * 60000 ? 'Reprendre' : 'Démarrer';
-  $('rounds').textContent = `${timer.done} session${timer.done > 1 ? 's' : ''} sur 4`;
-  $('goal').textContent = timer.phase === 'focus'
-    ? tasks.find(t => !t.done)?.text ?? 'Sur quoi tu te concentres ?'
-    : 'Respire un peu';
+  all('#phases button').forEach(b => { b.disabled = running; });
+  $('toggle').setAttribute('aria-label', running ? 'Mettre en pause' : 'Démarrer');
+  $('phaseName').textContent = LABELS[timer.phase];
+  $('rounds').setAttribute('aria-label', `${timer.done} focus sur 4`);
+  $('rounds').querySelectorAll('i').forEach((dot, i) => {
+    dot.className = i < timer.done ? 'done' : i === timer.done && timer.phase === 'focus' ? 'now' : '';
+  });
+  const { current } = streaks(state.days, new Date());
+  $('streak').textContent = `🔥 ${current}`;
+  $('streak').setAttribute('aria-label', `Série de ${plural(current, 'jour')}, ouvrir les statistiques`);
+  renderGoal(timer.phase === 'focus' ? tasks.find(t => !t.done) : null);
   tick();
 }
 
+function complete(task, done) {
+  task.done = done;
+  if (done) task.doneAt = Date.now();
+  if (task.doneAt) state.days = log(state.days, new Date(task.doneAt), { tasks: done ? 1 : -1 });
+  save();
+}
+
+function checkbox(task, done) {
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.checked = task.done;
+  box.setAttribute('aria-label', `Terminer ${task.text}`);
+  box.onchange = () => { complete(task, box.checked); done(); };
+  return box;
+}
+
+function renderGoal(task) {
+  const text = document.createElement('button');
+  text.textContent = task ? task.text : state.timer.phase === 'focus' ? 'Sur quoi tu te concentres ?' : 'Respire un peu';
+  text.onclick = () => { if (!$('tasks').classList.contains('open')) togglePop('tasks'); };
+  $('goal').replaceChildren(...task ? [checkbox(task, () => {
+    $('goal').classList.add('leaving'); // la tâche s'efface, puis la suivante arrive
+    setTimeout(() => { $('goal').classList.remove('leaving'); renderTasks(); render(); }, 350);
+  })] : [], text);
+}
+
 function renderTasks() {
+  const known = new Set([...all('#list li')].map(li => li.task));
   $('list').replaceChildren(...state.tasks.map(task => {
-    const li = document.createElement('li'), label = document.createElement('label');
-    const box = document.createElement('input'), text = document.createElement('span'), del = document.createElement('button');
-    box.type = 'checkbox';
-    box.checked = task.done;
-    box.onchange = () => {
-      task.done = box.checked;
-      if (task.done) task.doneAt = Date.now();
-      if (task.doneAt) state.days = log(state.days, new Date(task.doneAt), { tasks: task.done ? 1 : -1 });
-      save(); render();
-    };
-    text.textContent = task.text;
-    del.textContent = 'Supprimer';
+    const li = document.createElement('li'), text = document.createElement('input'), del = document.createElement('button');
+    li.task = task;
+    if (known.size && !known.has(task)) li.className = 'new';
+    li.classList.toggle('done', task.done);
+    text.value = task.text;
+    text.maxLength = 200;
+    text.setAttribute('aria-label', 'Modifier la tâche');
+    text.onkeydown = e => { if (e.key === 'Enter') text.blur(); };
+    text.onchange = () => { task.text = text.value.trim() || task.text; text.value = task.text; save(); render(); };
+    del.innerHTML = icon('x');
     del.setAttribute('aria-label', `Supprimer ${task.text}`);
     del.onclick = () => { state.tasks = state.tasks.filter(t => t !== task); save(); renderTasks(); render(); };
-    label.append(box, text);
-    li.append(label, del);
+    li.append(checkbox(task, () => { li.classList.toggle('done', task.done); render(); }), text, del);
     return li;
   }));
 }
 
+// Panneaux ancrés au-dessus de leur bouton, un seul à la fois.
+function togglePop(id) {
+  all('.pop').forEach(pop => {
+    const open = pop.id === id && !pop.classList.contains('open');
+    pop.classList.toggle('open', open);
+    pop.inert = !open;
+    document.querySelector(`[data-pop=${pop.id}]`).setAttribute('aria-expanded', open);
+  });
+  document.body.classList.toggle('pop-open', !!document.querySelector('.pop.open'));
+  wake();
+}
+all('[data-pop]').forEach(b => { b.onclick = () => togglePop(b.dataset.pop); });
+document.addEventListener('pointerdown', e => {
+  if (document.querySelector('.pop.open') && !e.target.closest('.pop, #bar, #timer, dialog')) togglePop();
+});
+
+// Mode épuré : après 4 s sans geste, il ne reste que le temps.
+let idle;
+function wake(delay = 4000) {
+  document.body.classList.remove('clear');
+  clearTimeout(idle);
+  if (state.clear || delay === 0) idle = setTimeout(() => {
+    const busy = document.querySelector('.pop.open, dialog[open]');
+    if (state.mode === 'focus' && !busy && (state.timer.endAt !== null || delay === 0)) document.body.classList.add('clear');
+  }, delay);
+}
+let mouse = '';
+document.addEventListener('pointermove', e => {
+  const at = `${e.clientX},${e.clientY}`; // Chrome émet des mouvements fantômes quand la page change sous la souris
+  if (e.pointerType === 'mouse' && at !== mouse) { mouse = at; wake(); }
+});
+document.addEventListener('pointerup', () => {
+  if (document.body.classList.contains('clear')) setTimeout(wake, 60); // sinon ce toucher activerait un bouton caché
+  else wake();
+});
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'Escape' && document.querySelector('.pop.open')) return togglePop();
+  if (e.key === ' ' && !e.target.closest('button') && !$('settings').open) { e.preventDefault(); $('toggle').click(); return; }
+  wake();
+});
+$('clearNow').onclick = () => setTimeout(wake, 80, 0);
+
 $('toggle').onclick = () => {
-  unlockAudio();
+  context();
   if (state.timer.endAt === null && state.timer.phase === 'focus') state.days = log(state.days, new Date(), { started: true });
   setTimer((state.timer.endAt === null ? start : pause)(state.timer, Date.now()));
 };
-$('reset').onclick = () => setTimer(ready(state.timer.phase, state.timer.done, state.cfg));
-document.querySelectorAll('#phases button').forEach(b => {
+$('reset').onclick = () => {
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    $('reset').firstElementChild.animate([{ transform: 'none' }, { transform: 'rotate(-360deg)' }], { duration: 700, easing: 'cubic-bezier(.77,0,.175,1)' });
+  }
+  setTimer(ready(state.timer.phase, state.timer.done, state.cfg));
+};
+all('#phases button').forEach(b => {
   b.onclick = () => setTimer(ready(b.dataset.phase, state.timer.done % 4, state.cfg));
 });
-document.querySelectorAll('#modes button').forEach(b => {
-  b.onclick = () => { state.mode = b.dataset.mode; save(); render(); };
+all('#modes button').forEach(b => {
+  b.onclick = () => { state.mode = b.dataset.mode; save(); togglePop(); render(); };
 });
 
 $('add').onsubmit = e => {
   e.preventDefault();
   const text = $('newTask').value.trim();
-  if (!text) return;
+  if (!text) return $('newTask').focus();
   state.tasks.push({ text, done: false });
   $('newTask').value = '';
   save(); renderTasks(); render();
+  $('list').lastElementChild.scrollIntoView({ block: 'nearest' });
 };
 
-$('name').value = state.name;
-$('name').oninput = () => { state.name = $('name').value.trim(); save(); tick(); };
+$('name').textContent = state.name;
+$('name').oninput = () => { state.name = $('name').textContent.trim().slice(0, 40); save(); };
+$('name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('name').blur(); } };
+$('name').onblur = () => { $('name').textContent = state.name; };
+
+function newQuote() {
+  const others = QUOTES.filter(q => `« ${q} »` !== $('quote').textContent);
+  $('quote').textContent = `« ${others[Math.floor(Math.random() * others.length)]} »`;
+}
+$('quote').onclick = newQuote;
+
+$('note').value = state.note;
+function countWords() {
+  const words = state.note.trim() ? state.note.trim().split(/\s+/).length : 0;
+  $('count').textContent = `${plural(words, 'mot')} · ${plural(state.note.length, 'caractère')}`;
+}
+$('note').oninput = () => { state.note = $('note').value; countWords(); save(); };
+$('clearNotes').onclick = () => {
+  if (!state.note || !confirm('Effacer toutes tes notes ?')) return;
+  $('note').value = state.note = '';
+  countWords(); save();
+};
+
+let playing = false; // jamais relancé au démarrage : iOS exige un geste
+function renderSounds() {
+  const mix = state.sounds;
+  play(playing ? mix : {});
+  $('playSounds').classList.toggle('on', playing);
+  $('playSounds').setAttribute('aria-label', playing ? 'Mettre les sons en pause' : 'Lancer les sons');
+  document.querySelector('[data-pop=sounds]').classList.toggle('live', playing);
+  all('.tile').forEach(tile => {
+    const on = tile.dataset.sound in mix;
+    tile.classList.toggle('on', on);
+    tile.firstElementChild.setAttribute('aria-pressed', on);
+    tile.lastElementChild.disabled = !on;
+    if (on) tile.lastElementChild.value = mix[tile.dataset.sound];
+  });
+  save();
+}
+$('tiles').append(...Object.entries(SOUNDS).map(([id, [emoji, label]]) => {
+  const tile = document.createElement('div');
+  tile.className = 'tile';
+  tile.dataset.sound = id;
+  tile.innerHTML = `<button><span aria-hidden="true">${emoji}</span>${label}</button><input type="range" min="0.05" max="1" step="0.05" value="0.6" aria-label="Volume ${label}">`;
+  tile.firstElementChild.onclick = () => {
+    if (id in state.sounds) delete state.sounds[id];
+    else { state.sounds[id] = 0.6; playing = true; }
+    if (!Object.keys(state.sounds).length) playing = false;
+    renderSounds();
+  };
+  tile.lastElementChild.oninput = e => { state.sounds[id] = Number(e.target.value); renderSounds(); };
+  return tile;
+}));
+$('playSounds').onclick = () => { playing = !playing && Object.keys(state.sounds).length > 0; renderSounds(); };
+$('clearSounds').onclick = () => { state.sounds = {}; playing = false; renderSounds(); };
+
 PHASES.forEach(phase => {
   $(phase).value = state.cfg[phase];
   $(phase).onchange = () => {
@@ -170,16 +329,29 @@ PHASES.forEach(phase => {
     save(); render();
   };
 });
-$('themes').append(...Object.entries(THEMES).map(([id, label]) => {
+$('clear').checked = state.clear;
+$('clear').onchange = () => { state.clear = $('clear').checked; save(); wake(); };
+
+let target = 'focus';
+function renderLibrary() {
+  const theme = state.themes[target];
+  pressed('#themeModes button', 'target', target);
+  pressed('#library button', 'theme', theme);
+  $('preview').dataset.theme = theme;
+  $('preview').querySelector('small').textContent = THEMES[theme];
+}
+all('#themeModes button').forEach(b => { b.onclick = () => { target = b.dataset.target; renderLibrary(); }; });
+$('library').append(...Object.entries(THEMES).map(([id, label]) => {
   const b = document.createElement('button');
-  b.className = 'swatch';
   b.dataset.theme = id;
-  b.textContent = label;
-  b.onclick = () => { state.theme = id; save(); render(); };
+  b.innerHTML = `<i data-theme="${id}"></i>${label}`;
+  b.onclick = () => { state.themes[target] = id; save(); renderLibrary(); renderTheme(); };
   return b;
 }));
-
-$('openTasks').onclick = () => $('tasks').showModal();
+$('applyAll').onclick = () => {
+  for (const mode of Object.keys(MODES)) state.themes[mode] = state.themes[target];
+  save(); renderTheme(); say('Thème appliqué aux trois modes');
+};
 
 const view = { period: '1', measure: 'focus', weeks: '26' };
 const CARDS = [
@@ -262,16 +434,32 @@ function renderTrend(points) {
     };
   });
 }
-$('openStats').onclick = () => { renderStats(); $('stats').showModal(); };
 for (const option of ['period', 'measure', 'weeks']) {
-  document.querySelectorAll(`#stats [data-${option}]`).forEach(b => {
+  all(`#stats [data-${option}]`).forEach(b => {
     b.onclick = () => { view[option] = b.dataset[option]; renderStats(); };
   });
 }
-$('openSettings').onclick = () => $('settings').showModal();
-document.querySelectorAll('dialog').forEach(d => {
-  d.onclick = e => { if (e.target === d || e.target.matches('[data-close]')) d.close(); };
-});
+
+function showTab(tab) {
+  all('#panes > section').forEach(s => { s.hidden = s.id !== tab; });
+  all('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === tab));
+  $('panes').scrollTop = 0;
+  if (tab === 'stats') renderStats();
+  if (tab === 'themes') renderLibrary();
+}
+function openSettings(tab) {
+  togglePop();
+  target = state.mode;
+  $('settings').showModal();
+  showTab(tab);
+}
+all('[data-tab]').forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
+$('openSettings').onclick = () => openSettings('themes');
+$('streak').onclick = () => openSettings('stats');
+$('closeSettings').onclick = () => $('settings').close();
+$('settings').onclick = e => { if (e.target === $('settings')) $('settings').close(); };
+$('settings').onclose = () => wake();
+addEventListener('resize', () => all('.segmented').forEach(slide));
 
 $('fullscreen').hidden = !document.fullscreenEnabled || matchMedia('(display-mode: standalone)').matches;
 $('fullscreen').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
@@ -279,10 +467,20 @@ $('fullscreen').onclick = () => document.fullscreenElement ? document.exitFullsc
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { tick(); syncWakeLock(); }
 });
+document.addEventListener('focusout', () => scrollTo(0, 0)); // l'iPad laisse la page décalée après le clavier
 
+for (let i = 0; i < 16; i++) {
+  const fly = document.createElement('i');
+  fly.style.cssText = `left:${Math.random() * 98}%;top:${Math.random() * 90}%;animation-delay:${-Math.random() * 9}s;animation-duration:${7 + Math.random() * 6}s`;
+  $('fireflies').append(fly);
+}
+newQuote();
+countWords();
+renderSounds();
 renderTasks();
 render();
 syncWakeLock();
+wake();
 setInterval(tick, 250);
 navigator.storage?.persist?.();
 navigator.serviceWorker?.register('sw.js');

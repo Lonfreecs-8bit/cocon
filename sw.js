@@ -1,6 +1,6 @@
 // Changer ce numéro à chaque mise à jour des fichiers.
-const CACHE = 'cocon-v3';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'timer.js', 'stats.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'cocon-v4';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'timer.js', 'stats.js', 'sounds.js', 'clock.woff2', 'display.woff2', 'text.woff2', 'collines.svg', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 // Le préfixe compte : tous tes sites github.io partagent les mêmes caches.
