@@ -1,5 +1,5 @@
 // Changer ce numéro à chaque mise à jour des fichiers.
-const CACHE = 'cocon-v2';
+const CACHE = 'cocon-v3';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'timer.js', 'stats.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

@@ -155,3 +155,12 @@ legend { font-weight: 700; padding: 0; margin-bottom: 10px; }
   #rounds { margin: 0 0 8px; }
   main { padding-top: 8px; padding-bottom: 72px; }
 }
+
+/* iPad Pro 12,9" et PC : statistiques sur deux colonnes, sans défilement. */
+@media (min-width: 1000px) {
+  #stats { width: 960px; }
+  #stats[open] { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  #stats header, #periods { grid-column: 1 / -1; margin: 0; }
+  #cards { grid-row: span 2; margin: 0; }
+  #stats section { margin: 0; }
+}
