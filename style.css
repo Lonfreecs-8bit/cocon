@@ -354,6 +354,12 @@ kbd { flex: none; font: 600 12px/22px Text, sans-serif; min-width: 24px; text-al
 .bar { height: 8px; border-radius: 4px; background: #ffffff1a; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); transform-origin: 0 0; border-radius: 4px; }
 
+/* Compte */
+#signIn { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 50px; margin: 16px 0 12px; border-radius: 12px; background: #fff; color: #1f1f1f; font-weight: 600; transition: transform .14s ease-out; }
+#signIn svg { width: 20px; height: 20px; }
+#signedOut p { padding-bottom: 14px; font-size: 14px; }
+#signedIn .line { padding: 14px 0; }
+
 /* Salons */
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 form.line { padding: 16px 22px; }

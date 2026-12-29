@@ -3,6 +3,8 @@ import { log, dayOf, streaks, summary, span, trend, duration, addDays, key } fro
 import { embed } from './links.js';
 import { connect, newCode, readCode } from './rooms.js';
 import { setupHabits } from './habits.js';
+import { CLIENT_ID, session, signIn, finishSignIn, signOut, sync } from './account.js';
+import { same, shared } from './merge.js';
 import { SOUNDS, context, play, chime } from './sounds.js';
 
 const $ = id => document.getElementById(id);
@@ -22,6 +24,12 @@ const QUOTES = [
   'Reviens à ce qui compte', 'Se reposer fait partie du travail',
 ];
 
+const defaults = () => ({
+  name: '', mode: 'focus', tasks: [], days: {}, note: '', clear: true, sounds: {},
+  habits: [], goals: [], music: { url: '', kept: [] }, room: null, synced: null,
+  themes: { home: 'crepuscule', focus: 'crepuscule', ambient: 'collines' },
+  cfg: { focus: 25, short: 5, long: 15 },
+});
 function load() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* stockage bloqué ou illisible : valeurs par défaut */ }
@@ -30,13 +38,9 @@ function load() {
     short: minutes(saved.cfg?.short, 5),
     long: minutes(saved.cfg?.long, 15),
   };
-  return {
-    name: '', mode: 'focus', tasks: [], days: {}, note: '', clear: true, sounds: {},
-    habits: [], goals: [], music: { url: '', kept: [] }, room: null,
-    themes: { home: 'crepuscule', focus: 'crepuscule', ambient: 'collines' },
-    timer: ready('focus', 0, cfg),
-    ...saved, cfg,
-  };
+  const out = { ...defaults(), timer: ready('focus', 0, cfg), ...saved, cfg };
+  out.tasks.forEach(t => { t.id ??= crypto.randomUUID(); }); // les tâches d'avant la synchro n'en avaient pas
+  return out;
 }
 const state = load();
 
@@ -47,6 +51,7 @@ function say(text) {
   say.id = setTimeout(() => $('status').classList.remove('show'), 5000);
 }
 function save() {
+  syncSoon();
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch { say('Impossible d’enregistrer sur cet appareil'); }
 }
@@ -306,7 +311,7 @@ $('add').onsubmit = e => {
   e.preventDefault();
   const text = $('newTask').value.trim();
   if (!text) return $('newTask').focus();
-  state.tasks.push({ text, done: false });
+  state.tasks.push({ id: crypto.randomUUID(), text, done: false });
   $('newTask').value = '';
   save(); renderTasks(); render();
   $('list').lastElementChild.scrollIntoView({ block: 'nearest' });
@@ -529,6 +534,69 @@ $('shareRoom').onclick = async () => {
 $('roomPill').onclick = () => openSettings('rooms');
 setInterval(shareTimer, 20000);
 
+// Compte et synchro
+let syncTimer, syncing = false, again = false, syncedAt = 0, syncState = '';
+function syncSoon(delay = 3000) {
+  if (syncing) again = true;
+  if (!session()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, delay);
+}
+async function syncNow() {
+  clearTimeout(syncTimer);
+  if (syncing || !session()) return;
+  syncing = true; again = false;
+  renderAccount();
+  try {
+    const result = await sync(state, defaults(), {
+      busy: () => !document.hidden && document.activeElement?.matches('input:not([type=checkbox], [type=range]), textarea, [contenteditable]'),
+      apply(next, synced) {
+        const changed = !same(next, shared(state));
+        if (changed) Object.assign(state, next);
+        state.synced = synced;
+        try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { say('Impossible d’enregistrer sur cet appareil'); }
+        if (changed) refresh();
+      },
+    });
+    syncState = '';
+    if (result === 'done') syncedAt = Date.now();
+    if (result === 'off') say('Tu es déconnecté. Reconnecte-toi pour synchroniser.');
+    if (result === 'later') again = true;
+  } catch (e) {
+    console.warn('synchro', e.message);
+    syncState = navigator.onLine ? 'La synchro a échoué. Nouvel essai dans une minute.' : 'Hors ligne. La synchro reprendra avec internet.';
+  }
+  syncing = false;
+  renderAccount();
+  if (again && !syncState) syncSoon(10000);
+}
+function refresh() { // réaffiche tout ce qui vient d'un autre appareil
+  const { timer, cfg } = state;
+  // les champs portent encore l'ancienne durée : une session pas commencée prend la nouvelle, une session entamée garde la sienne
+  if (timer.endAt === null && !following() && timer.left === $(timer.phase).value * 60000) state.timer = ready(timer.phase, timer.done, cfg);
+  PHASES.forEach(p => { $(p).value = cfg[p]; });
+  $('name').textContent = state.name;
+  $('note').value = state.note;
+  if (!$('player').firstChild) $('musicLink').value = state.music.url;
+  if (!Object.keys(state.sounds).length) playing = false;
+  countWords(); renderSounds(); renderTasks(); renderKept(); renderHabits(); renderTheme(); render();
+  if ($('settings').open && !$('themes').hidden) renderLibrary();
+  if ($('settings').open && !$('stats').hidden) renderStats();
+}
+function renderAccount() {
+  const s = session();
+  $('signedOut').hidden = !!s;
+  $('signedIn').hidden = !s;
+  if (!s) return;
+  $('email').textContent = s.email;
+  $('syncState').textContent = syncing ? 'Synchronisation…' : syncState || (syncedAt ? `À jour. Dernière synchro à ${new Date(syncedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : 'Synchro en attente…');
+}
+$('signIn').onclick = signIn;
+$('signOut').onclick = () => { signOut(); renderAccount(); say('Déconnecté. Tes données restent sur cet appareil.'); };
+$('syncNow').onclick = syncNow;
+addEventListener('online', () => syncNow());
+setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
+
 let target = 'focus';
 function renderLibrary() {
   const theme = state.themes[target];
@@ -643,6 +711,7 @@ function showTab(tab) {
   $('panes').scrollTop = 0;
   if (tab === 'stats') renderStats();
   if (tab === 'themes') renderLibrary();
+  if (tab === 'account') renderAccount();
   if (tab === 'rooms') $('roomMe').value = state.name;
 }
 function openSettings(tab) {
@@ -664,6 +733,7 @@ $('fullscreen').onclick = () => document.fullscreenElement ? document.exitFullsc
 
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { tick(); syncWakeLock(); room?.wake(); renderHabits(); }
+  syncNow(); // en partant comme en revenant
 });
 document.addEventListener('focusout', () => scrollTo(0, 0)); // l'iPad laisse la page décalée après le clavier
 
@@ -684,7 +754,17 @@ render();
 syncWakeLock();
 wake();
 setInterval(tick, 250);
-const invited = readCode(location.hash);
+document.querySelector('[data-tab=account]').hidden = !CLIENT_ID;
+const returned = location.hash;
+finishSignIn(returned).then(s => {
+  if (s) { openSettings('account'); say(`Connecté avec ${s.email}`); }
+}, e => {
+  console.warn('connexion', e.message);
+  openSettings('account');
+  say(e.message === 'access_denied' ? 'Connexion annulée' : 'La connexion a échoué. Réessaie.');
+}).then(syncNow);
+if (/[#&]state=/.test(returned)) history.replaceState(null, '', location.pathname); // le jeton ne reste pas dans l'adresse
+const invited = readCode(returned);
 if (invited) {
   history.replaceState(null, '', location.pathname);
   state.room = null;
